@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using JobDrop.Application.Contracts.Identity;
 using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Application.Features.Auth.DTOs;
@@ -86,3 +86,6 @@ public sealed class RegisterCandidateCommandHandler : IRequestHandler<RegisterCa
             roles.ToList());
     }
 }
+
+
+

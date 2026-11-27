@@ -1,0 +1,15 @@
+Using launch settings from E:\D_PART\Back_end\.Net_Projects\NEW_TYR\Job_Drop\src\JobDrop.WebApi\Properties\launchSettings.json...
+[21:26:42 INF] AccountDeletionPurgeWorker started.
+[21:26:42 INF] SlaExpirationRefundWorker is starting.
+[21:26:42 INF] SlaExpirationRefundWorker is starting.
+[21:26:42 INF] OutboxNotificationWorker started.
+[21:26:42 INF] PaymobReconcilerWorker started.
+[21:26:42 INF] QueueDispatchWorker started.
+[21:26:42 INF] QueueDispatchWorker started.
+[21:26:42 INF] AccountDeletionPurgeWorker started.
+[21:26:42 INF] DocumentScanWorker started.
+[21:26:42 INF] OutboxNotificationWorker started.
+[21:26:42 INF] PaymobReconcilerWorker started.
+[21:26:42 INF] ReverseDropExpiryWorker started.
+[21:26:42 INF] DocumentScanWorker started.
+[21:26:42 INF] ReverseDropExpiryWorker started.

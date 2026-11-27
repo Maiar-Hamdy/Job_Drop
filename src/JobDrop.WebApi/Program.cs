@@ -1,3 +1,6 @@
+using JobDrop.WebApi.Middleware;
+using Microsoft.AspNetCore.HttpsPolicy;
+using JobDrop.WebApi.Options;
 using JobDrop.Application;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
@@ -62,7 +65,7 @@ builder.Services.AddScoped<JobDrop.Application.Common.IResourceAuthorizer, JobDr
     // TODO: Verify namespace for TokenService
     builder.Services.AddScoped<JobDrop.Application.Contracts.Identity.ITokenService, JobDrop.Infrastructure.Identity.JwtTokenService>();
     // TODO: Verify namespace for PaymobClient
-    builder.Services.AddScoped<JobDrop.Application.Contracts.Billing.IPaymobClient, JobDrop.Infrastructure.Billing.PaymobClient>();
+    builder.Services.AddHttpClient<JobDrop.Application.Contracts.Billing.IPaymobClient, JobDrop.Infrastructure.Billing.PaymobClient>();
     // TODO: Verify namespace for DropWalletPolicy
     // builder.Services.AddScoped<JobDrop.Domain.Services.DropWalletPolicy>();
     // -------------------------------------
@@ -106,16 +109,16 @@ builder.Services.AddScoped<JobDrop.Application.Common.IResourceAuthorizer, JobDr
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        var jwtConfig = builder.Configuration.GetSection("Jwt");
+        var jwtOptions = builder.Configuration.GetSection("Jwt").Get<JobDrop.WebApi.Options.JwtOptions>() ?? throw new InvalidOperationException("Invalid JWT configuration");
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
             ValidateAudience = true,
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
-            ValidIssuer = jwtConfig["Issuer"],
-            ValidAudience = jwtConfig["Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtConfig["SecretKey"])),
+            ValidIssuer = jwtOptions.Issuer,
+            ValidAudience = jwtOptions.Audience,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SecretKey ?? throw new InvalidOperationException("JWT SecretKey is missing or null"))),
             ClockSkew = TimeSpan.FromMinutes(1) // Spec requires <= 1 min
         };
         
@@ -176,6 +179,28 @@ builder.Services.AddRateLimiter(options =>
             factory: _ => new ConcurrencyLimiterOptions { PermitLimit = 2, QueueLimit = 0 }));
 });
 
+// --- Health Checks (S-02) ---
+builder.Services.AddHealthChecks();
+builder.Services.AddScoped<JobDrop.Application.Contracts.Notifications.IEmailSender, JobDrop.Infrastructure.Notifications.EmailSender>();
+builder.Services.AddScoped<JobDrop.Application.Contracts.Notifications.IEmailSender, JobDrop.Infrastructure.Notifications.EmailSender>();
+
+
+
+builder.Services.AddHostedService<JobDrop.Infrastructure.BackgroundJobs.OutboxNotificationWorker>();
+
+builder.Services.AddHostedService<JobDrop.Infrastructure.BackgroundJobs.PaymobReconcilerWorker>();
+
+builder.Services.AddHostedService<JobDrop.Infrastructure.BackgroundJobs.QueueDispatchWorker>();
+
+builder.Services.AddHostedService<JobDrop.Infrastructure.BackgroundJobs.ReverseDropExpiryWorker>();
+
+
+builder.Services.AddHostedService<JobDrop.Infrastructure.Workers.AccountDeletionPurgeWorker>();
+
+builder.Services.AddHostedService<JobDrop.Infrastructure.Workers.DocumentScanWorker>();
+
+builder.Services.AddHostedService<JobDrop.Infrastructure.Workers.SlaExpirationRefundWorker>();
+
 var app = builder.Build();
 
 // 3. Configure middleware
@@ -188,10 +213,23 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseSerilogRequestLogging();
     app.UseRouting();
-    app.UseCors("DefaultPolicy");
+    app.UseCorrelationId();
+    app.UseHsts();
+    app.Use(async (context, next) =>
+    {
+        // Security Headers (S-02)
+        context.Response.Headers.Append("X-Content-Type-Options", "nosniff");
+        context.Response.Headers.Append("X-Frame-Options", "DENY");
+        context.Response.Headers.Append("X-XSS-Protection", "1; mode=block");
+        context.Response.Headers.Append("Referrer-Policy", "strict-origin-when-cross-origin");
+        context.Response.Headers.Append("Permissions-Policy", "geolocation=(), microphone=(), camera=()");
+        await next();
+    });    app.UseCors("DefaultPolicy");
     app.UseRateLimiter();
     app.UseAuthentication();
+    app.UseTokenRevocation();
     app.UseAuthorization();
+    app.MapHealthChecks("/health");
 app.MapControllers();
 
 app.Run();

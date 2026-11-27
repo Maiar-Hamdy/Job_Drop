@@ -35,4 +35,18 @@ public sealed class Payment : ConcurrentAuditableEntity
         ProviderIntentionId = providerIntentionId;
         Status = JobDrop.Domain.Enums.PaymentStatus.ProviderPending;
     }
+    public void MarkRefunded()
+    {
+        if (Status != JobDrop.Domain.Enums.PaymentStatus.Paid)
+            throw new InvalidOperationException("Can only refund a paid payment");
+        Status = JobDrop.Domain.Enums.PaymentStatus.Refunded;
+    }
+
+    public void MarkVoided()
+    {
+        if (Status == JobDrop.Domain.Enums.PaymentStatus.Paid)
+            throw new InvalidOperationException("Cannot void a paid payment");
+        Status = JobDrop.Domain.Enums.PaymentStatus.Voided;
+    }
 }
+

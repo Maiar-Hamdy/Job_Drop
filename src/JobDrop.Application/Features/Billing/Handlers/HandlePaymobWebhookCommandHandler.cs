@@ -1,8 +1,9 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using JobDrop.Application.Contracts.Billing;
 using JobDrop.Application.Contracts.Persistence;
+using JobDrop.Application.Features.Billing;
 using JobDrop.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +17,7 @@ using SubscriptionEntity = global::JobDrop.Domain.Entities.Billing.Subscription;
 
 namespace JobDrop.Application.Features.Billing.Handlers;
 
-public sealed class HandlePaymobWebhookCommandHandler : IRequestHandler<Commands.HandlePaymobWebhookCommand, bool>
+public sealed class HandlePaymobWebhookCommandHandler : IRequestHandler<Commands.HandlePaymobWebhookCommand, int>
 {
     private readonly IApplicationDbContext _db;
     private readonly IPaymobClient _paymob;
@@ -35,52 +36,83 @@ public sealed class HandlePaymobWebhookCommandHandler : IRequestHandler<Commands
         _logger = logger;
     }
 
-    public async Task<bool> Handle(Commands.HandlePaymobWebhookCommand request, CancellationToken cancellationToken)
+    public async Task<int> Handle(Commands.HandlePaymobWebhookCommand request, CancellationToken cancellationToken)
     {
-        // 1. Enforce 64KB body limit
+        // 1. Enforce 64KB body limit (also enforced at controller level)
         if (request.RawPayload.Length > 64 * 1024)
         {
             _logger.LogWarning("Webhook payload exceeds 64KB limit");
-            return false;
+            return 401;
         }
 
-        // 2. Cryptographic HMAC-SHA512 Verification (Timing-Safe)
+        // 2. Parse Payload first to extract fields for HMAC verification
+        using var jsonDoc = JsonDocument.Parse(request.RawPayload);
+        var root = jsonDoc.RootElement;
+
+        if (!root.TryGetProperty("obj", out var objElement))
+        {
+            _logger.LogWarning("Missing 'obj' in webhook payload");
+            return 404;
+        }
+
+        // Paymob HMAC is computed over specific concatenated fields from the 'obj' object
+        // Order: amount_cents.created_at.currency.error_occured.has_parent_transaction.id.integration_id.is_3d_secure.is_auth.is_capture.is_standalone_payment.is_voided.order.owner.pending.source_data.pan.source_data.sub_type.source_data.type.success
+        var hmacFields = new[]
+        {
+            GetJsonValue(objElement, "amount_cents"),
+            GetJsonValue(objElement, "created_at"),
+            GetJsonValue(objElement, "currency"),
+            GetJsonValue(objElement, "error_occured"),
+            GetJsonValue(objElement, "has_parent_transaction"),
+            GetJsonValue(objElement, "id"),
+            GetJsonValue(objElement, "integration_id"),
+            GetJsonValue(objElement, "is_3d_secure"),
+            GetJsonValue(objElement, "is_auth"),
+            GetJsonValue(objElement, "is_capture"),
+            GetJsonValue(objElement, "is_standalone_payment"),
+            GetJsonValue(objElement, "is_voided"),
+            GetJsonValue(objElement, "order"),
+            GetJsonValue(objElement, "owner"),
+            GetJsonValue(objElement, "pending"),
+            GetJsonValue(objElement, "source_data.pan"),
+            GetJsonValue(objElement, "source_data.sub_type"),
+            GetJsonValue(objElement, "source_data.type"),
+            GetJsonValue(objElement, "success")
+        };
+
+        var concatenatedString = string.Join("", hmacFields);
         var secretBytes = Encoding.UTF8.GetBytes(_paymobOptions.HmacSecret);
-        var payloadBytes = Encoding.UTF8.GetBytes(request.RawPayload);
-        var expectedHashBytes = HMACSHA512.HashData(secretBytes, payloadBytes);
-        
+        var expectedHashBytes = HMACSHA512.HashData(secretBytes, Encoding.UTF8.GetBytes(concatenatedString));
+
         byte[] providedHashBytes;
-        try 
+        try
         {
             providedHashBytes = Convert.FromHexString(request.Signature);
         }
         catch (FormatException)
         {
             _logger.LogWarning("Invalid signature format provided by Paymob");
-            return false;
+            return 401;
         }
 
         // FIXED-TIME COMPARISON to prevent Timing Attacks
         if (!CryptographicOperations.FixedTimeEquals(expectedHashBytes, providedHashBytes))
         {
             _logger.LogWarning("HMAC validation failed (timing-safe comparison).");
-            return false;
+            return 401;
         }
 
-        // 3. Parse Payload and STRICTLY bind to the signed 'order.id'
-        using var jsonDoc = JsonDocument.Parse(request.RawPayload);
-        var root = jsonDoc.RootElement;
-
-        if (!root.TryGetProperty("order", out var orderElement) || 
+        // 3. STRICTLY bind to the signed 'order.id'
+        if (!objElement.TryGetProperty("order", out var orderElement) ||
             !orderElement.TryGetProperty("id", out var orderIdElement))
         {
             _logger.LogWarning("Missing 'order.id' in webhook payload");
-            return false;
+            return 404;
         }
 
         var providerOrderId = orderIdElement.GetString();
-        var isSuccess = root.GetProperty("success").GetBoolean();
-        var transactionId = root.GetProperty("transaction").GetProperty("id").GetString();
+        var isSuccess = objElement.GetProperty("success").GetBoolean();
+        var transactionId = objElement.GetProperty("id").GetString() ?? "unknown";
 
         // 4. Find payment by the SIGNED providerOrderId (NEVER trust merchant_order_id)
         var payment = await _db.Payments
@@ -89,7 +121,29 @@ public sealed class HandlePaymobWebhookCommandHandler : IRequestHandler<Commands
         if (payment == null)
         {
             _logger.LogWarning("Payment not found for signed order.id: {OrderId}", providerOrderId);
-            return false;
+            return 404;
+        }
+
+        // S-04: Verify amount, currency, and integration_id match the stored payment
+        var webhookAmountCents = GetJsonValue(objElement, "amount_cents");
+        if (long.TryParse(webhookAmountCents, out var parsedAmount) && parsedAmount != payment.AmountCents)
+        {
+            _logger.LogWarning("Amount mismatch: webhook={WebhookAmount}, stored={StoredAmount}", parsedAmount, payment.AmountCents);
+            return 401;
+        }
+
+        var webhookCurrency = GetJsonValue(objElement, "currency");
+        if (!string.IsNullOrEmpty(webhookCurrency) && webhookCurrency != payment.Currency)
+        {
+            _logger.LogWarning("Currency mismatch: webhook={WebhookCurrency}, stored={StoredCurrency}", webhookCurrency, payment.Currency);
+            return 401;
+        }
+
+        var webhookIntegrationId = GetJsonValue(objElement, "integration_id");
+        if (!string.IsNullOrEmpty(webhookIntegrationId) && webhookIntegrationId != _paymobOptions.IntegrationId)
+        {
+            _logger.LogWarning("Integration ID mismatch: webhook={WebhookIntegrationId}, expected={ExpectedIntegrationId}", webhookIntegrationId, _paymobOptions.IntegrationId);
+            return 401;
         }
 
         // 5. Idempotent state transition
@@ -102,7 +156,7 @@ public sealed class HandlePaymobWebhookCommandHandler : IRequestHandler<Commands
         if (existingEvent)
         {
             _logger.LogInformation("Webhook already processed (idempotent): {DedupKey}", dedupKey);
-            return true;
+            return 200;
         }
 
         // 6. Update Payment Status
@@ -115,12 +169,13 @@ public sealed class HandlePaymobWebhookCommandHandler : IRequestHandler<Commands
             payment.MarkFailed();
         }
 
-        // 7. Record Webhook Event using default constructor + property setters
-        var webhookEvent = new WebhookEventEntity();
-        webhookEvent.EventStateKey = dedupKey;
-        webhookEvent.ProviderTransactionId = transactionId;
-        webhookEvent.PayloadHash = ComputeSha256(request.RawPayload);
-        
+        // 7. Record Webhook Event
+        var webhookEvent = new WebhookEventEntity
+        {
+            EventStateKey = dedupKey,
+            ProviderTransactionId = transactionId,
+            PayloadHash = ComputeSha256(request.RawPayload)
+        };
         _db.PaymentWebhookEvents.Add(webhookEvent);
 
         // 8. Activate Subscription Atomically (if success)
@@ -133,7 +188,25 @@ public sealed class HandlePaymobWebhookCommandHandler : IRequestHandler<Commands
 
         await _db.SaveChangesAsync(cancellationToken);
         _logger.LogInformation("Webhook processed successfully for order: {OrderId}", providerOrderId);
-        return true;
+        return 200;
+    }
+
+    private static string GetJsonValue(JsonElement element, string path)
+    {
+        var parts = path.Split('.');
+        var current = element;
+        foreach (var part in parts)
+        {
+            if (current.TryGetProperty(part, out var next))
+            {
+                current = next;
+            }
+            else
+            {
+                return "";
+            }
+        }
+        return current.ValueKind == JsonValueKind.String ? current.GetString() ?? "" : current.ToString();
     }
 
     private static string ComputeSha256(string input)
@@ -143,10 +216,3 @@ public sealed class HandlePaymobWebhookCommandHandler : IRequestHandler<Commands
     }
 }
 
-public sealed class PaymobOptions
-{
-    public string BaseUrl { get; set; } = string.Empty;
-    public string ApiKey { get; set; } = string.Empty;
-    public string HmacSecret { get; set; } = string.Empty;
-    public string IntegrationId { get; set; } = string.Empty;
-}
