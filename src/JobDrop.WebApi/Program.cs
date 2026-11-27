@@ -1,4 +1,9 @@
-﻿using JobDrop.Application;
+using JobDrop.Application;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Text;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using JobDrop.Infrastructure;
 using JobDrop.Application.Common;
 using JobDrop.Application.Contracts.Persistence;
@@ -8,6 +13,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 using Scalar.AspNetCore;
+using JobDrop.Infrastructure.Identity;
+using JobDrop.Infrastructure.Billing;
+
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -49,11 +57,12 @@ builder.Services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<
 
     // ICurrentUser
     // TODO: Verify namespace for CurrentUserService
-    // builder.Services.AddScoped<JobDrop.Application.Common.ICurrentUser, JobDrop.WebApi.Services.CurrentUserService>();
+    builder.Services.AddScoped<JobDrop.Application.Common.ICurrentUser, JobDrop.Infrastructure.Identity.CurrentUserService>();
+builder.Services.AddScoped<JobDrop.Application.Common.IResourceAuthorizer, JobDrop.Infrastructure.Authorization.ResourceAuthorizer>();
     // TODO: Verify namespace for TokenService
-    // builder.Services.AddScoped<JobDrop.Application.Contracts.Identity.ITokenService, JobDrop.Infrastructure.Identity.TokenService>();
+    builder.Services.AddScoped<JobDrop.Application.Contracts.Identity.ITokenService, JobDrop.Infrastructure.Identity.JwtTokenService>();
     // TODO: Verify namespace for PaymobClient
-    // builder.Services.AddScoped<JobDrop.Application.Contracts.Billing.IPaymobClient, JobDrop.Infrastructure.Billing.PaymobClient>();
+    builder.Services.AddScoped<JobDrop.Application.Contracts.Billing.IPaymobClient, JobDrop.Infrastructure.Billing.PaymobClient>();
     // TODO: Verify namespace for DropWalletPolicy
     // builder.Services.AddScoped<JobDrop.Domain.Services.DropWalletPolicy>();
     // -------------------------------------
@@ -63,10 +72,6 @@ builder.Services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<
 
 
     // --- Accurate Mock Service Registrations for Development ---
-    builder.Services.AddHttpContextAccessor();
-    builder.Services.AddScoped<JobDrop.Application.Common.ICurrentUser, JobDrop.WebApi.Services.MockCurrentUser>();
-    builder.Services.AddScoped<JobDrop.Application.Contracts.Identity.ITokenService, JobDrop.WebApi.Services.MockTokenService>();
-    builder.Services.AddScoped<JobDrop.Application.Contracts.Billing.IPaymobClient, JobDrop.WebApi.Services.MockPaymobClient>();
     
     // DropWalletPolicy is a sealed pure domain service, register it directly
     builder.Services.AddSingleton<JobDrop.Domain.Services.DropWalletPolicy>();
@@ -74,10 +79,6 @@ builder.Services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<
 
 
     // --- Accurate Mock Service Registrations for Development ---
-    builder.Services.AddHttpContextAccessor();
-    builder.Services.AddScoped<JobDrop.Application.Common.ICurrentUser, JobDrop.WebApi.Services.MockCurrentUser>();
-    builder.Services.AddScoped<JobDrop.Application.Contracts.Identity.ITokenService, JobDrop.WebApi.Services.MockTokenService>();
-    builder.Services.AddScoped<JobDrop.Application.Contracts.Billing.IPaymobClient, JobDrop.WebApi.Services.MockPaymobClient>();
     
     // DropWalletPolicy is a sealed pure domain service, register it directly
     builder.Services.AddSingleton<JobDrop.Domain.Services.DropWalletPolicy>();
@@ -100,7 +101,82 @@ builder.Services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<
 
     builder.Services.AddScoped<JobDrop.Application.Services.NeutralAvatarService>();
 
-    var app = builder.Build();
+    
+// --- JWT Authentication Configuration (S-02) ---
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        var jwtConfig = builder.Configuration.GetSection("Jwt");
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtConfig["Issuer"],
+            ValidAudience = jwtConfig["Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtConfig["SecretKey"])),
+            ClockSkew = TimeSpan.FromMinutes(1) // Spec requires <= 1 min
+        };
+        
+        // Allow SignalR hubs to receive the token from query string
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
+    });
+
+// --- Problem Details (S-02) ---
+builder.Services.AddProblemDetails();
+
+// --- CORS Configuration (S-02) ---
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("DefaultPolicy", policy =>
+    {
+        var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+        if (origins.Length == 0) origins = new[] { "http://localhost:3000" }; // Fallback for dev
+        policy.WithOrigins(origins)
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials();
+    });
+});
+
+// --- Rate Limiting Configuration (S-02) ---
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddPolicy("LoginBucket", context => 
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions { AutoReplenishment = true, PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
+            
+    options.AddPolicy("DropSlidingWindow", context => 
+        RateLimitPartition.GetSlidingWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new SlidingWindowRateLimiterOptions { AutoReplenishment = true, PermitLimit = 100, Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 10 }));
+
+    options.AddPolicy("SearchSlidingWindow", context => 
+        RateLimitPartition.GetSlidingWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new SlidingWindowRateLimiterOptions { AutoReplenishment = true, PermitLimit = 60, Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 10 }));
+
+    options.AddPolicy("ExportConcurrencyLimit", context => 
+        RateLimitPartition.GetConcurrencyLimiter(
+            partitionKey: context.User.Identity?.Name ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new ConcurrencyLimiterOptions { PermitLimit = 2, QueueLimit = 0 }));
+});
+
+var app = builder.Build();
 
 // 3. Configure middleware
 if (app.Environment.IsDevelopment())
@@ -111,8 +187,11 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseSerilogRequestLogging();
-app.UseAuthentication();
-app.UseAuthorization();
+    app.UseRouting();
+    app.UseCors("DefaultPolicy");
+    app.UseRateLimiter();
+    app.UseAuthentication();
+    app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
