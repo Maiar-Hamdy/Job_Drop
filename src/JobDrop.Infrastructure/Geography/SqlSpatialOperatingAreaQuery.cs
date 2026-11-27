@@ -1,4 +1,4 @@
-using JobDrop.Application.Contracts.Geography;
+﻿using JobDrop.Application.Contracts.Geography;
 using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
@@ -6,9 +6,9 @@ using Microsoft.EntityFrameworkCore;
 namespace JobDrop.Infrastructure.Geography;
 
 /// <summary>
-/// Stub implementation of IOperatingAreaQuery.
-/// GIS functionality will be integrated later via external GIS API.
-/// Currently provides basic CRUD operations without spatial queries.
+/// PostGIS implementation of IOperatingAreaQuery.
+/// Uses parameterized raw SQL for spatial checks to avoid NTS value-converter LINQ translation issues,
+/// keeping the Domain layer free of NetTopologySuite dependencies (Clean Architecture §6).
 /// </summary>
 public sealed class SqlSpatialOperatingAreaQuery : IOperatingAreaQuery
 {
@@ -32,27 +32,44 @@ public sealed class SqlSpatialOperatingAreaQuery : IOperatingAreaQuery
         var q = _db.OperatingAreas.AsNoTracking().Where(a => a.IsActive);
         if (!string.IsNullOrEmpty(country))
             q = q.Where(a => a.Country == country);
+            
         return await q.Select(a => new OperatingAreaInfo(a.Id, a.MarketCode, a.Country, a.NameEn, a.NameAr, a.TimeZoneId))
             .ToListAsync(cancellationToken);
     }
 
     /// <summary>
-    /// TODO: Integrate with external GIS API for point-in-polygon checks.
-    /// Currently returns false as spatial queries require GIS API integration.
+    /// Uses PostGIS ST_Contains via parameterized raw SQL.
     /// </summary>
-    public Task<bool> ContainsPointAsync(Guid operatingAreaId, GeoPoint point, CancellationToken cancellationToken)
+    public async Task<bool> ContainsPointAsync(Guid operatingAreaId, GeoPoint point, CancellationToken cancellationToken)
     {
-        // TODO: Call external GIS API to check if point is within operating area boundary
-        return Task.FromResult(false);
+        point.Validate();
+        
+        var sql = @"
+            SELECT EXISTS (
+                SELECT 1 FROM operating_areas 
+                WHERE id = {0} AND is_active = true 
+                AND ST_Contains(center_point, ST_SetSRID(ST_MakePoint({1}, {2}), 4326)::geography)
+            )";
+            
+        return await _db.Database.SqlQueryRaw<bool>(sql, operatingAreaId, point.Longitude, point.Latitude)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     /// <summary>
-    /// TODO: Integrate with external GIS API for reverse geocoding.
-    /// Currently returns null as spatial queries require GIS API integration.
+    /// Uses PostGIS ST_Contains via parameterized raw SQL to find the area containing the point.
     /// </summary>
-    public Task<OperatingAreaInfo?> FindAreaForPointAsync(GeoPoint point, CancellationToken cancellationToken)
+    public async Task<OperatingAreaInfo?> FindAreaForPointAsync(GeoPoint point, CancellationToken cancellationToken)
     {
-        // TODO: Call external GIS API to find operating area containing the point
-        return Task.FromResult<OperatingAreaInfo?>(null);
+        point.Validate();
+        
+        var sql = @"
+            SELECT id, market_code, country, name_en, name_ar, time_zone_id
+            FROM operating_areas
+            WHERE is_active = true 
+              AND ST_Contains(center_point, ST_SetSRID(ST_MakePoint({0}, {1}), 4326)::geography)
+            LIMIT 1";
+            
+        return await _db.Database.SqlQueryRaw<OperatingAreaInfo>(sql, point.Longitude, point.Latitude)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 }

@@ -1,3 +1,6 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Text.Json;
 using JobDrop.Domain.Entities.Companies;
 
 namespace JobDrop.Domain.Services;
@@ -21,13 +24,26 @@ public sealed class SlaDeadlineCalculator
         CompanyCalendar? calendar,
         IReadOnlyCollection<CompanyHoliday>? holidays)
     {
-        if (calendar is null)
+        if (calendar is null || string.IsNullOrWhiteSpace(calendar.TimeZoneId))
         {
             // Strict 48h elapsed UTC fallback
             return deliveredAtUtc.AddHours(SlaHours);
         }
 
-        // Calendar-aware calculation: skip non-working days and holidays
+        // Parse working days once
+        var workingDays = ParseWorkingDays(calendar.WorkingDaysJson);
+
+        // Validate timezone explicitly (fail loudly per standards, no silent swallowing)
+        TimeZoneInfo tz;
+        try
+        {
+            tz = TimeZoneInfo.FindSystemTimeZoneById(calendar.TimeZoneId);
+        }
+        catch (TimeZoneNotFoundException ex)
+        {
+            throw new InvalidOperationException($"Invalid TimeZoneId '{calendar.TimeZoneId}' configured for company.", ex);
+        }
+
         var current = deliveredAtUtc;
         var remainingHours = SlaHours;
         var safetyCounter = 0;
@@ -38,7 +54,7 @@ public sealed class SlaDeadlineCalculator
             current = current.AddHours(1);
             safetyCounter++;
 
-            if (IsNonWorkingTime(current, calendar, holidays))
+            if (IsNonWorkingTime(current, tz, workingDays, holidays))
             {
                 continue;
             }
@@ -68,131 +84,51 @@ public sealed class SlaDeadlineCalculator
 
     private static bool IsNonWorkingTime(
         DateTime utcTime,
-        CompanyCalendar calendar,
+        TimeZoneInfo tz,
+        IReadOnlyCollection<int> workingDays,
         IReadOnlyCollection<CompanyHoliday>? holidays)
     {
-        try
+        var localTime = TimeZoneInfo.ConvertTimeFromUtc(utcTime, tz);
+        var localDayOfWeek = (int)localTime.DayOfWeek; // 0 = Sunday, 6 = Saturday
+
+        // Check working days
+        if (workingDays.Count > 0 && !workingDays.Contains(localDayOfWeek))
         {
-            // Get timezone - handle both string and other types
-            var timeZoneId = calendar.TimeZoneId;
-            if (string.IsNullOrWhiteSpace(timeZoneId))
-            {
-                return false;
-            }
+            return true;
+        }
 
-            TimeZoneInfo tz;
-            try
+        // Check holidays
+        if (holidays != null && holidays.Count > 0)
+        {
+            var localDate = localTime.Date;
+            foreach (var holiday in holidays)
             {
-                tz = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
-            }
-            catch
-            {
-                return false;
-            }
-
-            var localTime = TimeZoneInfo.ConvertTimeFromUtc(utcTime, tz);
-            var localDayOfWeek = (int)localTime.DayOfWeek; // 0 = Sunday, 6 = Saturday
-
-            // Check working days - use reflection-safe approach
-            // Try common property names for working days
-            var workingDays = GetWorkingDays(calendar);
-            if (workingDays != null && workingDays.Count > 0)
-            {
-                if (!workingDays.Contains(localDayOfWeek))
+                if (holiday.HolidayDate == DateOnly.FromDateTime(localDate))
                 {
                     return true;
                 }
             }
-
-            // Check holidays - handle DateOnly vs DateTime
-            if (holidays != null && holidays.Count > 0)
-            {
-                var localDate = localTime.Date;
-                foreach (var holiday in holidays)
-                {
-                    var holidayDate = GetHolidayDate(holiday);
-                    if (holidayDate.HasValue && holidayDate.Value == localDate)
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
         }
-        catch
-        {
-            // If any error, fall back to strict UTC (no skipping)
-            return false;
-        }
+
+        return false;
     }
 
-    /// <summary>
-    /// Safely extracts working days from CompanyCalendar using reflection.
-    /// Supports multiple possible property names.
-    /// </summary>
-    private static IReadOnlyCollection<int>? GetWorkingDays(CompanyCalendar calendar)
+    private static IReadOnlyCollection<int> ParseWorkingDays(string workingDaysJson)
     {
-        var type = calendar.GetType();
-        
-        // Try common property names
-        var propertyNames = new[] { "WorkingDays", "WorkingDaysJson", "WorkingDayFlags", "WorkDays", "BusinessDays" };
-        
-        foreach (var propName in propertyNames)
+        if (string.IsNullOrWhiteSpace(workingDaysJson))
         {
-            var prop = type.GetProperty(propName);
-            if (prop != null)
-            {
-                var value = prop.GetValue(calendar);
-                
-                // Handle different collection types
-                if (value is IReadOnlyCollection<int> intCollection)
-                {
-                    return intCollection;
-                }
-                if (value is IEnumerable<int> intEnumerable)
-                {
-                    return intEnumerable.ToList();
-                }
-                if (value is string jsonString && !string.IsNullOrWhiteSpace(jsonString))
-                {
-                    // Try to parse JSON array of ints
-                    try
-                    {
-                        return System.Text.Json.JsonSerializer.Deserialize<List<int>>(jsonString);
-                    }
-                    catch
-                    {
-                        return null;
-                    }
-                }
-            }
+            return new List<int> { 1, 2, 3, 4, 5 }; // Default to Mon-Fri
         }
-        
-        return null;
-    }
 
-    /// <summary>
-    /// Safely extracts holiday date as DateTime, handling DateOnly and DateTime types.
-    /// </summary>
-    private static DateTime? GetHolidayDate(CompanyHoliday holiday)
-    {
-        var type = holiday.GetType();
-        var prop = type.GetProperty("HolidayDate");
-        
-        if (prop == null) return null;
-        
-        var value = prop.GetValue(holiday);
-        
-        if (value is DateTime dt)
+        try
         {
-            return dt.Date;
+            var days = JsonSerializer.Deserialize<List<int>>(workingDaysJson);
+            return days ?? new List<int> { 1, 2, 3, 4, 5 };
         }
-        if (value is DateOnly dateOnly)
+        catch (JsonException ex)
         {
-            return dateOnly.ToDateTime(TimeOnly.MinValue);
+            throw new InvalidOperationException($"Invalid WorkingDaysJson format: '{workingDaysJson}'.", ex);
         }
-        
-        return null;
     }
 }
+

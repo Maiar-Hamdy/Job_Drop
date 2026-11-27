@@ -1,4 +1,4 @@
-using JobDrop.Domain.Entities.Jobs;
+﻿using JobDrop.Domain.Entities.Jobs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 

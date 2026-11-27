@@ -18,3 +18,4 @@ public sealed class ReverseDropPoolConfiguration : IEntityTypeConfiguration<Reve
         builder.Property(x => x.RowVersion).IsRowVersion();
     }
 }
+

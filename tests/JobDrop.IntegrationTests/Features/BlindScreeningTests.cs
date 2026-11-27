@@ -1,4 +1,4 @@
-using JobDrop.Domain.Enums;
+﻿using JobDrop.Domain.Enums;
 using JobDrop.Domain.Services;
 using Xunit;
 
@@ -60,7 +60,7 @@ public sealed class BlindScreeningTests
         var appId = Guid.NewGuid();
 
         // Act
-        var code = generator.Generate(appId);
+        var code = generator.GenerateCode(appId, Guid.NewGuid(), "test-salt");
 
         // Assert
         Assert.Matches(@"^#JD-\d{4}$", code);

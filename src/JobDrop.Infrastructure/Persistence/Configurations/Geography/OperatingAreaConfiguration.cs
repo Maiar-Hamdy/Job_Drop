@@ -1,10 +1,9 @@
-﻿using System.Text.Json;
-using JobDrop.Domain.Entities.Geography;
+﻿using JobDrop.Domain.Entities.Geography;
 using JobDrop.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using NetTopologySuite.Geometries;
 
 namespace JobDrop.Infrastructure.Persistence.Configurations.Geography;
 
@@ -22,29 +21,51 @@ public sealed class OperatingAreaConfiguration : IEntityTypeConfiguration<Operat
         builder.Property(x => x.TimeZoneId).HasMaxLength(64).IsRequired();
         builder.Property(x => x.BoundarySource).HasMaxLength(50);
 
-        // Boundary stored as JSONB (GeoJSON MultiPolygon)
+        // Boundary Value Converter (string <-> MultiPolygon)
+        var boundaryConverter = new ValueConverter<string, MultiPolygon>(
+            v => string.IsNullOrEmpty(v) ? null : DeserializeMultiPolygon(v),
+            v => v != null ? SerializeMultiPolygon(v) : string.Empty
+        );
+
+        // CenterPoint Value Converter (GeoPoint <-> Point)
+        var centerPointConverter = new ValueConverter<GeoPoint, Point>(
+            v => v != null ? new Point(v.Longitude, v.Latitude) { SRID = 4326 } : null,
+            v => v != null ? new GeoPoint(v.Y, v.X) : new GeoPoint(0, 0)
+        );
+
+        // Boundary stored as PostGIS geography (MultiPolygon, 4326)
         builder.Property(x => x.BoundaryGeoJson)
-            .HasColumnName("boundary_geojson")
-            .HasColumnType("jsonb")
+            .HasColumnName("boundary")
+            .HasColumnType("geography(MultiPolygon, 4326)")
+            .HasConversion(boundaryConverter)
             .IsRequired();
 
-        // CenterPoint stored as JSONB
-        var geoPointConverter = new ValueConverter<GeoPoint, string>(
-            v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
-            v => JsonSerializer.Deserialize<GeoPoint>(v, (JsonSerializerOptions?)null) ?? new GeoPoint(0, 0));
-
-        var geoPointComparer = new ValueComparer<GeoPoint>(
-            (a, b) => a != null && b != null && a.Equals(b),
-            v => v != null ? v.GetHashCode() : 0,
-            v => v);
-
+        // CenterPoint stored as PostGIS geography (Point, 4326)
         builder.Property(x => x.CenterPoint)
             .HasColumnName("center_point")
-            .HasColumnType("jsonb")
-            .IsRequired()
-            .HasConversion(geoPointConverter)
-            .Metadata.SetValueComparer(geoPointComparer);
+            .HasColumnType("geography(Point, 4326)")
+            .HasConversion(centerPointConverter)
+            .IsRequired();
 
         builder.HasIndex(x => x.MarketCode).IsUnique().HasDatabaseName("uq_operating_areas_market_code");
+        
+        // GiST index for spatial queries
+        builder.HasIndex(x => x.CenterPoint).HasMethod("gist");
+    }
+
+    private static MultiPolygon? DeserializeMultiPolygon(string geoJson)
+    {
+        var serializer = NetTopologySuite.IO.GeoJsonSerializer.Create();
+        using var reader = new System.IO.StringReader(geoJson);
+        using var jsonReader = new Newtonsoft.Json.JsonTextReader(reader);
+        return serializer.Deserialize<MultiPolygon>(jsonReader);
+    }
+
+    private static string SerializeMultiPolygon(MultiPolygon polygon)
+    {
+        var serializer = NetTopologySuite.IO.GeoJsonSerializer.Create();
+        using var writer = new System.IO.StringWriter();
+        serializer.Serialize(writer, polygon);
+        return writer.ToString();
     }
 }

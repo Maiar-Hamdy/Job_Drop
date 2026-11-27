@@ -1,4 +1,5 @@
-using JobDrop.Domain.Exceptions;
+﻿using JobDrop.Domain.Exceptions;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
@@ -61,4 +62,10 @@ public sealed class GlobalExceptionMiddleware
 
         await context.Response.WriteAsync(JsonSerializer.Serialize(problem, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
     }
+}
+
+public static class GlobalExceptionMiddlewareExtensions
+{
+    public static IApplicationBuilder UseGlobalExceptionHandler(this IApplicationBuilder builder)
+        => builder.UseMiddleware<GlobalExceptionMiddleware>();
 }

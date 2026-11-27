@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore.Infrastructure;
+﻿using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using JobDrop.Domain.Entities.Billing;
 using JobDrop.Domain.Entities.Candidates;
@@ -24,6 +24,7 @@ namespace JobDrop.Application.Contracts.Persistence;
 
 public interface IApplicationDbContext
 {
+    DatabaseFacade Database { get; }
     // Identity
     DbSet<AppUser> Users { get; }
     DbSet<AppRole> Roles { get; }
@@ -124,3 +125,4 @@ public interface IApplicationDbContext
     // Mutations
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
+

@@ -1,7 +1,6 @@
 ﻿using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Domain.Entities.Billing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace JobDrop.Application.Features.Billing.Services;
 
@@ -28,24 +27,16 @@ public class RefundSafetyService
     }
 
     /// <summary>
-    /// Attempts to process a refund atomically.
-    /// Returns false if a refund has already been issued, preventing duplicate refunds.
+    /// Creates a RefundLedgerEntry to be added to the context. 
+    /// Caller is responsible for calling SaveChangesAsync within the same transaction.
     /// </summary>
-    public async Task<bool> TryProcessRefundAsync(
+    public RefundLedgerEntry CreateRefundEntry(
         Guid originalDebitId,
         Guid walletId,
         decimal amount,
-        string triggerEvent, // e.g., "Rejection", "Expiration", "Cancellation"
-        CancellationToken cancellationToken = default)
+        string triggerEvent)
     {
-        // 1. Safety check: prevent duplicate refunds (BE-02)
-        if (await HasRefundBeenIssuedAsync(originalDebitId, cancellationToken))
-        {
-            return false;
-        }
-
-        // 2. Create atomic refund ledger entry
-        var refundEntry = new RefundLedgerEntry
+        return new RefundLedgerEntry
         {
             Id = Guid.NewGuid(),
             OriginalDebitId = originalDebitId,
@@ -54,16 +45,7 @@ public class RefundSafetyService
             Reason = $"Refund due to {triggerEvent}",
             TriggerEvent = triggerEvent,
             CreatedAtUtc = DateTimeOffset.UtcNow,
-            IsProcessed = true // Mark as processed immediately upon successful transaction
+            IsProcessed = true
         };
-
-        _context.RefundLedgerEntries.Add(refundEntry);
-
-        // Note: Actual wallet balance update should happen in the same transaction 
-        // at the caller level (e.g., DispatchDropHandler or ExpirationWorker).
-        // This service guarantees the ledger entry is safely recorded without duplication.
-
-        await _context.SaveChangesAsync(cancellationToken);
-        return true;
     }
 }

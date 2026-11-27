@@ -1,4 +1,4 @@
-using JobDrop.Domain.Entities.Billing;
+﻿using JobDrop.Domain.Entities.Billing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 

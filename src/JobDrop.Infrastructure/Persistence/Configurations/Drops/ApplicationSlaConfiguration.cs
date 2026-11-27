@@ -18,3 +18,4 @@ public sealed class ApplicationSlaConfiguration : IEntityTypeConfiguration<Appli
         builder.Property(x => x.RowVersion).IsRowVersion();
     }
 }
+

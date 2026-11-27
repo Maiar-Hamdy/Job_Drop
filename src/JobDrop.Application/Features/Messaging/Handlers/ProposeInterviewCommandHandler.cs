@@ -1,3 +1,4 @@
+﻿using JobDrop.Application.Common;
 using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Domain.Entities.Messaging;
 using JobDrop.Domain.Enums;
@@ -10,25 +11,51 @@ public sealed class ProposeInterviewCommandHandler
     : IRequestHandler<Commands.ProposeInterviewCommand, Guid>
 {
     private readonly IApplicationDbContext _db;
+    private readonly ICurrentUser _currentUser;
+    private readonly IResourceAuthorizer _authorizer;
 
-    public ProposeInterviewCommandHandler(IApplicationDbContext db) => _db = db;
+    public ProposeInterviewCommandHandler(
+        IApplicationDbContext db, 
+        ICurrentUser currentUser, 
+        IResourceAuthorizer authorizer)
+    {
+        _db = db;
+        _currentUser = currentUser;
+        _authorizer = authorizer;
+    }
 
     public async Task<Guid> Handle(
         Commands.ProposeInterviewCommand request,
         CancellationToken cancellationToken)
     {
+        if (!_currentUser.IsAuthenticated || !_currentUser.UserId.HasValue)
+            throw new UnauthorizedAccessException("User is not authenticated.");
+
         var conversation = await _db.Conversations
             .FirstOrDefaultAsync(c => c.Id == request.ConversationId, cancellationToken)
-            ?? throw new InvalidOperationException("Conversation not found");
+            ?? throw new JobDrop.Domain.Exceptions.NotFoundException("Conversation not found");
 
-        var proposal = new InterviewProposal();
-        proposal.ConversationId = request.ConversationId;
-        proposal.ProposedByUserId = Guid.Empty; // TODO: From ICurrentUser
-        // Fixed: Parse string to CallType enum
-        proposal.CallType = Enum.TryParse<CallType>(request.CallType, true, out var callType) 
-            ? callType 
-            : CallType.Voice;
-        proposal.SlotsJson = System.Text.Json.JsonSerializer.Serialize(request.Slots);
+        // BE-08: Only company members can propose interviews
+        bool isCompanyMember = await _authorizer.CanManageCompanyAsync(
+            _currentUser.UserId.Value, 
+            conversation.CompanyId, 
+            _currentUser.Roles, 
+            cancellationToken);
+
+        if (!isCompanyMember)
+        {
+            throw new UnauthorizedAccessException("Only company members can propose interviews.");
+        }
+
+        var proposal = new InterviewProposal
+        {
+            ConversationId = request.ConversationId,
+            ProposedByUserId = _currentUser.UserId.Value,
+            CallType = Enum.TryParse<CallType>(request.CallType, true, out var callType)
+                ? callType
+                : CallType.Voice,
+            SlotsJson = System.Text.Json.JsonSerializer.Serialize(request.Slots)
+        };
 
         _db.InterviewProposals.Add(proposal);
         await _db.SaveChangesAsync(cancellationToken);

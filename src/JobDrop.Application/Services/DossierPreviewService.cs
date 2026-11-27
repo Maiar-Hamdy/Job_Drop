@@ -44,8 +44,9 @@ public class DossierPreviewService
             Skills: new List<string>(), // Would be loaded from profile.Skills
             Qualifications: new List<string>(), // Would be loaded from profile.Qualifications
             Attachments: new List<AttachmentPreviewDto>(), // Would be loaded from profile.Documents
-            AvatarUrl: _avatarService.GetNeutralAvatar(profile.Id), // BE-04: Neutral avatar
+            AvatarUrl: _avatarService.GetNeutralAvatarKey(profile.Id), // BE-04: Neutral avatar
             IsPreview: true // BE-16: Mark as preview
         );
     }
 }
+

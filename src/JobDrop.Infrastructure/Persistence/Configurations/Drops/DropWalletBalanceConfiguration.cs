@@ -17,3 +17,4 @@ public sealed class DropWalletBalanceConfiguration : IEntityTypeConfiguration<Dr
         builder.Property(x => x.RowVersion).IsRowVersion();
     }
 }
+

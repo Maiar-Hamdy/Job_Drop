@@ -23,3 +23,4 @@ public sealed class CandidateProfileConfiguration : IEntityTypeConfiguration<Can
         builder.Property(x => x.RowVersion).IsRowVersion();
     }
 }
+

@@ -20,3 +20,4 @@ public sealed class ReverseDropConfiguration : IEntityTypeConfiguration<ReverseD
         builder.Property(x => x.RowVersion).IsRowVersion();
     }
 }
+

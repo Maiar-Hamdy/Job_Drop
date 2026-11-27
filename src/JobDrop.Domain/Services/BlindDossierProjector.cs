@@ -1,4 +1,4 @@
-using JobDrop.Domain.Entities.Candidates;
+﻿using JobDrop.Domain.Entities.Candidates;
 using JobDrop.Domain.Enums;
 
 namespace JobDrop.Domain.Services;
@@ -6,6 +6,7 @@ namespace JobDrop.Domain.Services;
 /// <summary>
 /// Projects candidate profile into blind or disclosed dossier
 /// based on disclosure stage.
+/// Complies with BE-03/BE-17: No partial names or rounded coordinates in blind mode.
 /// </summary>
 public sealed class BlindDossierProjector
 {
@@ -23,6 +24,7 @@ public sealed class BlindDossierProjector
     {
         return status switch
         {
+            // Spec: disclose on InviteToInterview (mapped to InterviewScheduled)
             ApplicationStatus.InterviewScheduled => DisclosureStage.Disclosed,
             ApplicationStatus.OfferExtended => DisclosureStage.Disclosed,
             ApplicationStatus.Hired => DisclosureStage.Disclosed,
@@ -31,28 +33,21 @@ public sealed class BlindDossierProjector
     }
 
     /// <summary>
-    /// Masks candidate name: "Sara Ahmed" -> "Sara A."
+    /// Masks candidate name.
+    /// BE-03: Completely remove names, do not produce partial names like "Sara A."
     /// </summary>
     public string MaskName(string fullName)
     {
-        if (string.IsNullOrWhiteSpace(fullName)) return "Anonymous";
-
-        var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 0) return "Anonymous";
-        if (parts.Length == 1) return parts[0];
-
-        return $"{parts[0]} {parts[^1][0]}.";
+        return "[Anonymous]";
     }
 
     /// <summary>
     /// Generates privacy-buffered location description.
-    /// Quantizes to ~1.2km neighborhood zone.
+    /// BE-17: Completely remove location data, do not return rounded coordinates.
     /// </summary>
     public string GetApproximateLocation(double latitude, double longitude)
     {
-        // Quantize to ~0.01 degree (~1.1km)
-        var quantizedLat = Math.Round(latitude, 2);
-        var quantizedLon = Math.Round(longitude, 2);
-        return $"Area ({quantizedLat:F2}, {quantizedLon:F2})";
+        // Parameters are kept for interface compatibility, but data is never exposed
+        return "[Location Hidden]";
     }
 }
