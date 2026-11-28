@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using JobDrop.Application.Features.CompanyCovers;
@@ -18,7 +18,7 @@ public class CompanyCoverImageController : ControllerBase
     }
 
     [HttpPost("{companyId}/upload")]
-    public async Task<IActionResult> Upload(Guid companyId, [FromForm] IFormFile file)
+    public async Task<IActionResult> Upload(Guid companyId, IFormFile file)
     {
         var command = new UploadCompanyCoverCommand(companyId, file);
         var result = await _mediator.Send(command);
