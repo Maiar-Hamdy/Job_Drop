@@ -1,4 +1,4 @@
-ï»¿using JobDrop.Domain.Entities.Billing;
+using JobDrop.Domain.Entities.Billing;
 using JobDrop.Domain.Entities.Drops;
 using JobDrop.Domain.Entities.Jobs;
 using Microsoft.EntityFrameworkCore;
@@ -6,13 +6,13 @@ using Microsoft.EntityFrameworkCore;
 namespace JobDrop.Infrastructure.Persistence.Configurations;
 
 /// <summary>
-/// Â§4.4: Add missing DB constraints (unique indexes, CHECK constraints, partial indexes).
+/// §4.4: Add missing DB constraints (unique indexes, CHECK constraints, partial indexes).
 /// </summary>
 public static class ConstraintsConfiguration
 {
     public static void ApplyAll(ModelBuilder builder)
     {
-        // Â§3.1/4.4: Unique idempotency keys
+        // §3.1/4.4: Unique idempotency keys
         builder.Entity<global::JobDrop.Domain.Entities.Drops.Application>(b =>
         {
             b.HasIndex(a => a.IdempotencyKey)
@@ -29,7 +29,7 @@ public static class ConstraintsConfiguration
                 .HasDatabaseName("IX_DropLedgerEntries_IdempotencyKey_Unique");
         });
 
-        // Â§3.2/4.4: One refund per debit
+        // §3.2/4.4: One refund per debit
         builder.Entity<RefundLedgerEntry>(b =>
         {
             b.HasIndex(r => r.OriginalDebitId)
@@ -37,7 +37,7 @@ public static class ConstraintsConfiguration
                 .HasDatabaseName("IX_RefundLedgerEntries_OriginalDebitId_Unique");
         });
 
-        // Â§4.4: CHECK constraints for wallet balances
+        // §4.4: CHECK constraints for wallet balances
         builder.Entity<DropWalletBalance>(b =>
         {
             b.ToTable(t => t.HasCheckConstraint("CK_DropWalletBalance_DailyRemaining", "\"DailyRemaining\" >= 0"));
@@ -45,17 +45,17 @@ public static class ConstraintsConfiguration
             b.ToTable(t => t.HasCheckConstraint("CK_DropWalletBalance_SpecialBalance", "\"SpecialBalance\" >= 0"));
         });
 
-        // Â§4.4: Daily intake cap constraint
+        // §4.4: Daily intake cap constraint
         builder.Entity<JobDailyIntake>(b =>
         {
             b.ToTable(t => t.HasCheckConstraint("CK_JobDailyIntake_DeliveredCount", "\"DeliveredCount\" >= 0"));
         });
 
-        // Â§4.4: Partial index for pending SLAs (hot path for expiration worker)
+        // §4.4: Partial index for pending SLAs (hot path for expiration worker)
         builder.Entity<global::JobDrop.Domain.Entities.Drops.ApplicationSla>(b =>
         {
             b.HasIndex(s => s.DueAtUtc)
-                .HasFilter("\"Status\" = 'Pending'")
+                .HasFilter("\"Status\" = 0")
                 .HasDatabaseName("IX_ApplicationSlas_DueAtUtc_Pending");
         });
     }

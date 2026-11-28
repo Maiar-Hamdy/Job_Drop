@@ -1475,7 +1475,7 @@ namespace JobDrop.Infrastructure.Migrations
 
                     b.HasIndex("DueAtUtc")
                         .HasDatabaseName("IX_ApplicationSlas_DueAtUtc_Pending")
-                        .HasFilter("\"Status\" = 'Pending'");
+                        .HasFilter("\"Status\" = 0");
 
                     b.HasIndex("Status", "DueAtUtc");
 

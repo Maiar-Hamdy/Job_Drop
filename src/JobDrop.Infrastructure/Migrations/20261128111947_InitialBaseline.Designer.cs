@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace JobDrop.Infrastructure.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261128104313_InitialBaseline")]
+    [Migration("20261128111947_InitialBaseline")]
     partial class InitialBaseline
     {
         /// <inheritdoc />
@@ -1478,7 +1478,7 @@ namespace JobDrop.Infrastructure.Migrations
 
                     b.HasIndex("DueAtUtc")
                         .HasDatabaseName("IX_ApplicationSlas_DueAtUtc_Pending")
-                        .HasFilter("\"Status\" = 'Pending'");
+                        .HasFilter("\"Status\" = 0");
 
                     b.HasIndex("Status", "DueAtUtc");
 

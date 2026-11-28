@@ -1577,7 +1577,7 @@ namespace JobDrop.Infrastructure.Migrations
                 name: "IX_ApplicationSlas_DueAtUtc_Pending",
                 table: "application_slas",
                 column: "DueAtUtc",
-                filter: "\"Status\" = 'Pending'");
+                filter: "\"Status\" = 0");
 
             migrationBuilder.CreateIndex(
                 name: "IX_ApplicationEvents_ApplicationId",
