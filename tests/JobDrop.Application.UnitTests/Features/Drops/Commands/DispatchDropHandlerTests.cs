@@ -1,3 +1,4 @@
+﻿using JobDrop.Application.Common;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -59,7 +60,7 @@ public sealed class DispatchDropHandlerTests
         // Use job.Id for the command, NOT a random Guid!
         var command = new DispatchDropCommand(job.Id, candidateId, "test-idempotency-key");
         var walletPolicy = new DropWalletPolicy();
-        var handler = new DispatchDropCommandHandler(context, walletPolicy);
+        var handler = new DispatchDropCommandHandler(context, walletPolicy, new SystemDateTimeProvider());
 
         // Act
         var result = await handler.Handle(command, CancellationToken.None);
@@ -108,7 +109,7 @@ public sealed class DispatchDropHandlerTests
 
         var command = new DispatchDropCommand(job.Id, candidateId, "test-idempotency-key-2");
         var walletPolicy = new DropWalletPolicy();
-        var handler = new DispatchDropCommandHandler(context, walletPolicy);
+        var handler = new DispatchDropCommandHandler(context, walletPolicy, new SystemDateTimeProvider());
 
         // Act & Assert
         await Assert.ThrowsAsync<InvalidOperationException>(() => 
@@ -147,7 +148,7 @@ public sealed class DispatchDropHandlerTests
 
         var command = new DispatchDropCommand(job.Id, candidateId, "test-idempotency-key-3");
         var walletPolicy = new DropWalletPolicy();
-        var handler = new DispatchDropCommandHandler(context, walletPolicy);
+        var handler = new DispatchDropCommandHandler(context, walletPolicy, new SystemDateTimeProvider());
 
         // Act
         var result = await handler.Handle(command, CancellationToken.None);

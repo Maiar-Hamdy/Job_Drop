@@ -1,6 +1,6 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 
-namespace JobDrop.Domain.Entities.Identity;
+namespace JobDrop.Infrastructure.Persistence.Identity;
 
 public sealed class AppRole : IdentityRole<Guid>
 {

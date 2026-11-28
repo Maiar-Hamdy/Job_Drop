@@ -1,3 +1,4 @@
+﻿using JobDrop.Application.Common;
 using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Domain.Entities.ReverseDrops;
 using JobDrop.Domain.Enums;
@@ -10,8 +11,13 @@ public sealed class DispatchReverseDropCommandHandler
     : IRequestHandler<Commands.DispatchReverseDropCommand, Commands.DispatchReverseDropResult>
 {
     private readonly IApplicationDbContext _db;
+    private readonly IDateTimeProvider _time;
 
-    public DispatchReverseDropCommandHandler(IApplicationDbContext db) => _db = db;
+    public DispatchReverseDropCommandHandler(IApplicationDbContext db, IDateTimeProvider time)
+    {
+        _db = db;
+        _time = time;
+    }
 
     public async Task<Commands.DispatchReverseDropResult> Handle(
         Commands.DispatchReverseDropCommand request,
@@ -25,7 +31,7 @@ public sealed class DispatchReverseDropCommandHandler
             return new Commands.DispatchReverseDropResult(existing.Id, existing.ExpiresAtUtc.DateTime);
         }
 
-        var cycleStart = DateTime.UtcNow.Date.AddDays(-DateTime.UtcNow.Day + 1);
+        var cycleStart = _time.UtcNow.Date.AddDays(-_time.UtcNow.Day + 1);
         var pool = await _db.ReverseDropPools
             .FirstOrDefaultAsync(p => p.CompanyId == request.CompanyId && p.CycleStartUtc == cycleStart, cancellationToken);
 
@@ -51,7 +57,7 @@ public sealed class DispatchReverseDropCommandHandler
         reverseDrop.CandidateProfileId = request.CandidateProfileId;
         reverseDrop.DispatchNote = request.DispatchNote;
         // Fixed: Use DateTimeOffset for ExpiresAtUtc
-        reverseDrop.ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(48);
+        reverseDrop.ExpiresAtUtc = _time.UtcNow.AddHours(48);
         reverseDrop.IdempotencyKey = request.IdempotencyKey;
         reverseDrop.Status = ReverseDropStatus.Sent;
 
@@ -66,3 +72,5 @@ public sealed class DispatchReverseDropCommandHandler
         return new Commands.DispatchReverseDropResult(reverseDrop.Id, reverseDrop.ExpiresAtUtc.DateTime);
     }
 }
+
+

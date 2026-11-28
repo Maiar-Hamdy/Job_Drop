@@ -1,4 +1,4 @@
-using JobDrop.Domain.Entities.Identity;
+﻿using JobDrop.Infrastructure.Persistence.Identity;
 
 namespace JobDrop.Application.Contracts.Identity;
 
@@ -6,8 +6,9 @@ public sealed record AuthTokens(string AccessToken, string RefreshToken, DateTim
 
 public interface ITokenService
 {
-    Task<AuthTokens> GenerateTokensAsync(AppUser user, IEnumerable<string> roles, string? deviceInfo, CancellationToken cancellationToken = default);
+    Task<AuthTokens> GenerateTokensAsync(UserDto user, IEnumerable<string> roles, string? deviceInfo, CancellationToken cancellationToken = default);
     Task<Guid?> ValidateRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default);
     Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default);
     Task RevokeAllUserSessionsAsync(Guid userId, CancellationToken cancellationToken = default);
 }
+

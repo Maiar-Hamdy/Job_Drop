@@ -1,4 +1,5 @@
-﻿using JobDrop.Application.Contracts.Persistence;
+﻿using JobDrop.Application.Common;
+using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Domain.Entities.Billing;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,10 +12,12 @@ namespace JobDrop.Application.Features.Billing.Services;
 public class RefundSafetyService
 {
     private readonly IApplicationDbContext _context;
+    private readonly IDateTimeProvider _time;
 
-    public RefundSafetyService(IApplicationDbContext context)
+    public RefundSafetyService(IApplicationDbContext context, IDateTimeProvider time)
     {
         _context = context;
+        _time = time;
     }
 
     /// <summary>
@@ -44,8 +47,11 @@ public class RefundSafetyService
             Amount = amount,
             Reason = $"Refund due to {triggerEvent}",
             TriggerEvent = triggerEvent,
-            CreatedAtUtc = DateTimeOffset.UtcNow,
+            CreatedAtUtc = _time.UtcNow,
             IsProcessed = true
         };
     }
 }
+
+
+

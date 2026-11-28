@@ -1,0 +1,81 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using JobDrop.Application.Contracts.Identity;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace JobDrop.Infrastructure.Persistence.Identity;
+
+public sealed class IdentityService : IIdentityService
+{
+    private readonly UserManager<AppUser> _userManager;
+    private readonly SignInManager<AppUser> _signInManager;
+
+    public IdentityService(UserManager<AppUser> userManager, SignInManager<AppUser> signInManager)
+    {
+        _userManager = userManager;
+        _signInManager = signInManager;
+    }
+
+    public async Task<UserDto?> FindUserByEmailAsync(string email, CancellationToken ct = default)
+    {
+        var user = await _userManager.FindByEmailAsync(email);
+        return user == null ? null : MapToDto(user);
+    }
+
+    public async Task<UserDto?> FindUserByIdAsync(Guid id, CancellationToken ct = default)
+    {
+        var user = await _userManager.FindByIdAsync(id.ToString());
+        return user == null ? null : MapToDto(user);
+    }
+
+    public async Task<UserDto?> FindUserByHandleAsync(string handle, CancellationToken ct = default)
+    {
+        var user = await _userManager.Users.FirstOrDefaultAsync(u => u.Handle == handle, ct);
+        return user == null ? null : MapToDto(user);
+    }
+
+    public async Task<Guid> CreateUserAsync(string email, string password, string handle, bool isActive, bool emailConfirmed, CancellationToken ct = default)
+    {
+        var user = new AppUser { Email = email, UserName = email, Handle = handle, IsActive = isActive, EmailConfirmed = emailConfirmed };
+        var result = await _userManager.CreateAsync(user, password);
+        if (!result.Succeeded) throw new InvalidOperationException(string.Join(", ", result.Errors.Select(e => e.Description)));
+        return user.Id;
+    }
+
+    public async Task AddToRoleAsync(Guid userId, string role, CancellationToken ct = default)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user != null) await _userManager.AddToRoleAsync(user, role);
+    }
+
+    public async Task<IReadOnlyList<string>> GetUserRolesAsync(Guid userId, CancellationToken ct = default)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        return user == null ? Array.Empty<string>() : (await _userManager.GetRolesAsync(user)).ToList();
+    }
+
+    public async Task UpdateLastLoginAsync(Guid userId, CancellationToken ct = default)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user != null)
+        {
+            user.LastLoginAtUtc = DateTimeOffset.UtcNow;
+            await _userManager.UpdateAsync(user);
+        }
+    }
+
+    public async Task<SignInResult> CheckPasswordSignInAsync(string email, string password, bool lockoutOnFailure, CancellationToken ct = default)
+    {
+        var user = await _userManager.FindByEmailAsync(email);
+        if (user == null) return new SignInResult(false, false);
+        
+        var result = await _signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure);
+        return new SignInResult(result.Succeeded, result.IsLockedOut);
+    }
+
+    private static UserDto MapToDto(AppUser user) => new(user.Id, user.Email ?? string.Empty, user.Handle, user.IsActive, user.EmailConfirmed);
+}

@@ -1,11 +1,11 @@
-﻿using Microsoft.EntityFrameworkCore.Infrastructure;
+﻿using JobDrop.Domain.Entities.Identity;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using JobDrop.Domain.Entities.Billing;
 using JobDrop.Domain.Entities.Candidates;
 using JobDrop.Domain.Entities.Companies;
 using JobDrop.Domain.Entities.Compliance;
 using JobDrop.Domain.Entities.Geography;
-using JobDrop.Domain.Entities.Identity;
 using JobDrop.Domain.Entities.Jobs;
 using JobDrop.Domain.Entities.Messaging;
 using JobDrop.Domain.Entities.Observability;
@@ -26,8 +26,6 @@ public interface IApplicationDbContext
 {
     DatabaseFacade Database { get; }
     // Identity
-    DbSet<AppUser> Users { get; }
-    DbSet<AppRole> Roles { get; }
     DbSet<UserSession> UserSessions { get; }
     DbSet<AccountDeletionRequest> AccountDeletionRequests { get; }
 
@@ -125,4 +123,7 @@ public interface IApplicationDbContext
     // Mutations
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
+
+
+
 

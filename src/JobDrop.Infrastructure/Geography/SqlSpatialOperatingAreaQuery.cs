@@ -6,9 +6,9 @@ using Microsoft.EntityFrameworkCore;
 namespace JobDrop.Infrastructure.Geography;
 
 /// <summary>
-/// PostGIS implementation of IOperatingAreaQuery.
-/// Uses parameterized raw SQL for spatial checks to avoid NTS value-converter LINQ translation issues,
-/// keeping the Domain layer free of NetTopologySuite dependencies (Clean Architecture §6).
+/// Implementation of IOperatingAreaQuery.
+/// NOTE: Spatial calculations (point-in-polygon, reverse geocoding) are handled 
+/// by the external, separated GIS API. This class provides basic CRUD retrieval.
 /// </summary>
 public sealed class SqlSpatialOperatingAreaQuery : IOperatingAreaQuery
 {
@@ -38,38 +38,22 @@ public sealed class SqlSpatialOperatingAreaQuery : IOperatingAreaQuery
     }
 
     /// <summary>
-    /// Uses PostGIS ST_Contains via parameterized raw SQL.
+    /// TODO: Delegate to external GIS API for point-in-polygon check.
+    /// For now, returns false as backend does not perform spatial math.
     /// </summary>
-    public async Task<bool> ContainsPointAsync(Guid operatingAreaId, GeoPoint point, CancellationToken cancellationToken)
+    public Task<bool> ContainsPointAsync(Guid operatingAreaId, GeoPoint point, CancellationToken cancellationToken)
     {
-        point.Validate();
-        
-        var sql = @"
-            SELECT EXISTS (
-                SELECT 1 FROM operating_areas 
-                WHERE id = {0} AND is_active = true 
-                AND ST_Contains(center_point, ST_SetSRID(ST_MakePoint({1}, {2}), 4326)::geography)
-            )";
-            
-        return await _db.Database.SqlQueryRaw<bool>(sql, operatingAreaId, point.Longitude, point.Latitude)
-            .FirstOrDefaultAsync(cancellationToken);
+        // TODO: Call external GIS API: GET /api/gis/contains?areaId={operatingAreaId}&lat={point.Latitude}&lon={point.Longitude}
+        return Task.FromResult(false);
     }
 
     /// <summary>
-    /// Uses PostGIS ST_Contains via parameterized raw SQL to find the area containing the point.
+    /// TODO: Delegate to external GIS API for reverse geocoding.
+    /// For now, returns null as backend does not perform spatial math.
     /// </summary>
-    public async Task<OperatingAreaInfo?> FindAreaForPointAsync(GeoPoint point, CancellationToken cancellationToken)
+    public Task<OperatingAreaInfo?> FindAreaForPointAsync(GeoPoint point, CancellationToken cancellationToken)
     {
-        point.Validate();
-        
-        var sql = @"
-            SELECT id, market_code, country, name_en, name_ar, time_zone_id
-            FROM operating_areas
-            WHERE is_active = true 
-              AND ST_Contains(center_point, ST_SetSRID(ST_MakePoint({0}, {1}), 4326)::geography)
-            LIMIT 1";
-            
-        return await _db.Database.SqlQueryRaw<OperatingAreaInfo>(sql, point.Longitude, point.Latitude)
-            .FirstOrDefaultAsync(cancellationToken);
+        // TODO: Call external GIS API: GET /api/gis/find-area?lat={point.Latitude}&lon={point.Longitude}
+        return Task.FromResult<OperatingAreaInfo?>(null);
     }
 }

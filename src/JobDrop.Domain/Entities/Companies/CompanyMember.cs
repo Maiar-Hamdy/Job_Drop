@@ -1,7 +1,5 @@
-using JobDrop.Domain.Common;
+﻿using JobDrop.Domain.Common;
 using JobDrop.Domain.Enums;
-using JobDrop.Domain.Entities.Identity;
-
 namespace JobDrop.Domain.Entities.Companies;
 
 public sealed class CompanyMember : BaseEntity
@@ -14,5 +12,4 @@ public sealed class CompanyMember : BaseEntity
     public bool IsActive { get; set; } = true;
 
     public Company? Company { get; set; }
-    public AppUser? User { get; set; }
 }

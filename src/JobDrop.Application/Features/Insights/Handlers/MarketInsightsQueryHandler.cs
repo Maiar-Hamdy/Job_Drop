@@ -1,4 +1,4 @@
-using JobDrop.Application.Contracts.Persistence;
+﻿using JobDrop.Application.Contracts.Persistence;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,6 +19,7 @@ public sealed class MarketInsightsQueryHandler
         var jobs = await _db.Jobs
             .Where(j => j.Status == "Published")
             .AsNoTracking()
+            .OrderBy(j => j.Id)
             .Take(100)
             .ToListAsync(cancellationToken);
 

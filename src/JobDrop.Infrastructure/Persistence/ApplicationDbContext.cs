@@ -6,7 +6,7 @@ using JobDrop.Domain.Entities.Companies;
 using JobDrop.Domain.Entities.Compliance;
 using JobDrop.Domain.Entities.Drops;
 using JobDrop.Domain.Entities.Geography;
-using JobDrop.Domain.Entities.Identity;
+using JobDrop.Infrastructure.Persistence.Identity;
 using JobDrop.Domain.Entities.Jobs;
 using JobDrop.Domain.Entities.Messaging;
 using JobDrop.Domain.Entities.Observability;
@@ -146,3 +146,4 @@ public sealed class ApplicationDbContext : IdentityDbContext<AppUser, AppRole, G
         builder.Entity<IdentityRoleClaim<Guid>>().ToTable("AspNetRoleClaims");
     }
 }
+

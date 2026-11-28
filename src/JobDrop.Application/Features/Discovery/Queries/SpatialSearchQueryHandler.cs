@@ -83,7 +83,7 @@ public sealed class SpatialSearchQueryHandler : IRequestHandler<SpatialSearchQue
         var ordered = discovered.OrderBy(j => j.DistanceInKm).ToList();
 
         var page = request.Page < 1 ? 1 : request.Page;
-        var pageSize = request.PageSize < 1 ? 20 : request.PageSize;
+        var pageSize = Math.Clamp(request.PageSize, 1, 100);
 
         var paged = ordered
             .Skip((page - 1) * pageSize)
@@ -107,3 +107,4 @@ public sealed class SpatialSearchQueryHandler : IRequestHandler<SpatialSearchQue
         return R * c;
     }
 }
+

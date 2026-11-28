@@ -1,4 +1,4 @@
-using JobDrop.Domain.Entities.Identity;
+﻿using JobDrop.Infrastructure.Persistence.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 

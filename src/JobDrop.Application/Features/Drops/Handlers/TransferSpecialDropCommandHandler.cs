@@ -1,9 +1,8 @@
+﻿using JobDrop.Application.Contracts.Identity;
 using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Domain.Entities.Drops;
-using JobDrop.Domain.Entities.Identity;
 using JobDrop.Domain.Enums;
 using MediatR;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace JobDrop.Application.Features.Drops.Handlers;
@@ -12,12 +11,12 @@ public sealed class TransferSpecialDropCommandHandler
     : IRequestHandler<Commands.TransferSpecialDropCommand, bool>
 {
     private readonly IApplicationDbContext _db;
-    private readonly UserManager<AppUser> _userManager;
+    private readonly IIdentityService _identityService;
 
-    public TransferSpecialDropCommandHandler(IApplicationDbContext db, UserManager<AppUser> userManager)
+    public TransferSpecialDropCommandHandler(IApplicationDbContext db, IIdentityService identityService)
     {
         _db = db;
-        _userManager = userManager;
+        _identityService = identityService;
     }
 
     public async Task<bool> Handle(
@@ -26,7 +25,7 @@ public sealed class TransferSpecialDropCommandHandler
     {
         var senderId = Guid.Empty; // TODO: From ICurrentUser
 
-        var recipientUser = await _userManager.FindByNameAsync(request.RecipientHandle)
+        var recipientUser = await _identityService.FindUserByHandleAsync(request.RecipientHandle, cancellationToken)
             ?? throw new InvalidOperationException($"User @{request.RecipientHandle} not found");
 
         var recipient = await _db.CandidateProfiles
@@ -49,14 +48,12 @@ public sealed class TransferSpecialDropCommandHandler
 
         if (recipientWallet == null)
         {
-            // Fixed: Use constructor with required parameters
             recipientWallet = new DropWalletBalance(recipient.Id, dailyLimit: 5);
             _db.DropWalletBalances.Add(recipientWallet);
         }
 
         recipientWallet.CreditSpecial(request.Amount);
 
-        // Fixed: Use constructor with required parameters for DropLedgerEntry
         var senderLedger = new DropLedgerEntry(
             candidateProfileId: senderId,
             bucket: WalletBucket.Special,

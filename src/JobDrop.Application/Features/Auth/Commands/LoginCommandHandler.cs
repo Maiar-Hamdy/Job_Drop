@@ -1,31 +1,27 @@
+﻿using JobDrop.Application.Common;
 using JobDrop.Application.Contracts.Identity;
 using JobDrop.Application.Features.Auth.DTOs;
-using JobDrop.Domain.Entities.Identity;
 using JobDrop.Domain.Exceptions;
 using MediatR;
-using Microsoft.AspNetCore.Identity;
 
 namespace JobDrop.Application.Features.Auth.Commands;
 
 public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResponse>
 {
-    private readonly SignInManager<AppUser> _signInManager;
-    private readonly UserManager<AppUser> _userManager;
+    private readonly IIdentityService _identityService;
     private readonly ITokenService _tokens;
+    private readonly IDateTimeProvider _time;
 
-    public LoginCommandHandler(
-        SignInManager<AppUser> signInManager,
-        UserManager<AppUser> userManager,
-        ITokenService tokens)
+    public LoginCommandHandler(IIdentityService identityService, ITokenService tokens, IDateTimeProvider time)
     {
-        _signInManager = signInManager;
-        _userManager = userManager;
+        _identityService = identityService;
         _tokens = tokens;
+        _time = time;
     }
 
     public async Task<AuthResponse> Handle(LoginCommand request, CancellationToken cancellationToken)
     {
-        var user = await _userManager.FindByEmailAsync(request.Email.Trim().ToLowerInvariant())
+        var user = await _identityService.FindUserByEmailAsync(request.Email.Trim().ToLowerInvariant(), cancellationToken)
             ?? throw new DomainRuleException("Invalid credentials.", "INVALID_CREDENTIALS");
 
         if (!user.IsActive)
@@ -34,18 +30,17 @@ public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResp
         if (!user.EmailConfirmed)
             throw new DomainRuleException("Email is not confirmed.", "EMAIL_NOT_CONFIRMED");
 
-        var result = await _signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+        var signInResult = await _identityService.CheckPasswordSignInAsync(user.Email, request.Password, lockoutOnFailure: true, cancellationToken);
 
-        if (result.IsLockedOut)
+        if (signInResult.IsLockedOut)
             throw new DomainRuleException("Account is locked. Try again later.", "ACCOUNT_LOCKED");
 
-        if (!result.Succeeded)
+        if (!signInResult.Succeeded)
             throw new DomainRuleException("Invalid credentials.", "INVALID_CREDENTIALS");
 
-        user.LastLoginAtUtc = DateTimeOffset.UtcNow;
-        await _userManager.UpdateAsync(user);
+        await _identityService.UpdateLastLoginAsync(user.Id, cancellationToken);
 
-        var roles = (await _userManager.GetRolesAsync(user)).ToList();
+        var roles = await _identityService.GetUserRolesAsync(user.Id, cancellationToken);
         var tokens = await _tokens.GenerateTokensAsync(user, roles, request.DeviceInfo, cancellationToken);
 
         return new AuthResponse(
@@ -53,7 +48,7 @@ public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResp
             tokens.RefreshToken,
             tokens.AccessTokenExpiresAtUtc,
             user.Handle,
-            user.Email ?? string.Empty,
+            user.Email,
             roles);
     }
 }

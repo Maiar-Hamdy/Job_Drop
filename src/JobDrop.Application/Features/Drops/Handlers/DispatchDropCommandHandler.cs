@@ -1,4 +1,5 @@
-﻿using JobDrop.Application.Contracts.Persistence;
+﻿using JobDrop.Application.Common;
+using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Application.Features.Drops.Commands;
 using JobDrop.Domain.Enums;
 using JobDrop.Domain.Exceptions;
@@ -23,11 +24,13 @@ public sealed class DispatchDropCommandHandler : IRequestHandler<DispatchDropCom
 {
     private readonly IApplicationDbContext _context;
     private readonly DropWalletPolicy _walletPolicy;
+    private readonly IDateTimeProvider _time;
 
-    public DispatchDropCommandHandler(IApplicationDbContext context, DropWalletPolicy walletPolicy)
+    public DispatchDropCommandHandler(IApplicationDbContext context, DropWalletPolicy walletPolicy, IDateTimeProvider time)
     {
         _context = context;
         _walletPolicy = walletPolicy;
+        _time = time;
     }
 
     public async Task<DispatchDropResult> Handle(DispatchDropCommand request, CancellationToken cancellationToken)
@@ -42,7 +45,7 @@ public sealed class DispatchDropCommandHandler : IRequestHandler<DispatchDropCom
             return new DispatchDropResult(
                 existingApplication.Id,
                 WalletBucket.Daily, // Fallback
-                DateTime.UtcNow.AddHours(48),
+                _time.UtcNow.AddHours(48).DateTime,
                 1
             );
         }
@@ -52,7 +55,7 @@ public sealed class DispatchDropCommandHandler : IRequestHandler<DispatchDropCom
             .FirstOrDefaultAsync(j => j.Id == request.JobId, cancellationToken)
             ?? throw new DomainRuleException("Job not found");
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(_time.UtcNow.DateTime);
         var intake = await _context.JobDailyIntakes
             .FirstOrDefaultAsync(i => i.JobId == request.JobId && i.MarketDate == today, cancellationToken);
 
@@ -81,7 +84,7 @@ public sealed class DispatchDropCommandHandler : IRequestHandler<DispatchDropCom
         );
 
         application.Status = DropStatus.Delivered;
-        application.DeliveredAtUtc = DateTimeOffset.UtcNow;
+        application.DeliveredAtUtc = _time.UtcNow;
 
         var ledgerEntry = new DropEntity(
             candidateProfileId: request.CandidateProfileId,
@@ -107,7 +110,7 @@ public sealed class DispatchDropCommandHandler : IRequestHandler<DispatchDropCom
             MatchScore = 0m,
             ConsentVersion = "1.0",
             SharingProtocolJson = "{}",
-            FrozenAtUtc = DateTimeOffset.UtcNow
+            FrozenAtUtc = _time.UtcNow
         };
         _context.ApplicationSnapshots.Add(snapshot);
         _context.DropLedgerEntries.Add(ledgerEntry);
@@ -119,8 +122,12 @@ public sealed class DispatchDropCommandHandler : IRequestHandler<DispatchDropCom
         return new DispatchDropResult(
             ApplicationId: application.Id,
             ConsumedFrom: consumedBucket,
-            DueAtUtc: DateTime.UtcNow.AddHours(48),
+            DueAtUtc: _time.UtcNow.AddHours(48).DateTime,
             BatchRank: 1
         );
     }
 }
+
+
+
+

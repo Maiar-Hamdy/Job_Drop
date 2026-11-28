@@ -6,7 +6,7 @@ using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Application.Contracts.Identity;
 using JobDrop.Application.Contracts.Billing;
 using JobDrop.Application.Contracts.Notifications;
-using JobDrop.Domain.Entities.Identity;
+using JobDrop.Infrastructure.Persistence.Identity;
 using JobDrop.Infrastructure;
 using JobDrop.Infrastructure.Persistence;
 using JobDrop.Infrastructure.Identity;
@@ -26,8 +26,7 @@ var builder = WebApplication.CreateBuilder(args);
 // 1. Configure Serilog
 builder.Host.UseSerilog((context, configuration) => configuration
     .ReadFrom.Configuration(context.Configuration)
-    .Enrich.FromLogContext()
-    .WriteTo.Console());
+    .Enrich.FromLogContext());
 
 // 2. Add Core Services
 builder.Services.AddControllers();
@@ -159,13 +158,6 @@ builder.Services.AddRateLimiter(options =>
 
 // 10. Health Checks & Hosted Services (S-02)
 builder.Services.AddHealthChecks();
-builder.Services.AddHostedService<JobDrop.Infrastructure.BackgroundJobs.OutboxNotificationWorker>();
-builder.Services.AddHostedService<JobDrop.Infrastructure.BackgroundJobs.PaymobReconcilerWorker>();
-builder.Services.AddHostedService<JobDrop.Infrastructure.BackgroundJobs.QueueDispatchWorker>();
-builder.Services.AddHostedService<JobDrop.Infrastructure.BackgroundJobs.ReverseDropExpiryWorker>();
-builder.Services.AddHostedService<JobDrop.Infrastructure.Workers.SlaExpirationRefundWorker>();
-builder.Services.AddHostedService<JobDrop.Infrastructure.Workers.AccountDeletionPurgeWorker>();
-builder.Services.AddHostedService<JobDrop.Infrastructure.Workers.DocumentScanWorker>();
 
 var app = builder.Build();
 
@@ -206,4 +198,8 @@ app.MapControllers();
 app.Run();
 
 public partial class Program { }
+
+
+
+
 

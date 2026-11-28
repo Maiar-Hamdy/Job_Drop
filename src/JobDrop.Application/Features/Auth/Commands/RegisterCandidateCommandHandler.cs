@@ -1,13 +1,11 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using JobDrop.Application.Common;
 using JobDrop.Application.Contracts.Identity;
 using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Application.Features.Auth.DTOs;
 using JobDrop.Domain.Entities.Candidates;
 using JobDrop.Domain.Entities.Drops;
-using JobDrop.Domain.Entities.Identity;
 using JobDrop.Domain.Exceptions;
 using MediatR;
-using Microsoft.AspNetCore.Identity;
 
 namespace JobDrop.Application.Features.Auth.Commands;
 
@@ -20,72 +18,61 @@ public sealed record RegisterCandidateCommand(
 
 public sealed class RegisterCandidateCommandHandler : IRequestHandler<RegisterCandidateCommand, AuthResponse>
 {
-    private readonly UserManager<AppUser> _userManager;
-    private readonly SignInManager<AppUser> _signInManager;
+    private readonly IIdentityService _identityService;
     private readonly ITokenService _tokens;
     private readonly IApplicationDbContext _context;
+    private readonly IDateTimeProvider _time;
 
     public RegisterCandidateCommandHandler(
-        UserManager<AppUser> userManager,
-        SignInManager<AppUser> signInManager,
+        IIdentityService identityService,
         ITokenService tokens,
-        IApplicationDbContext context)
+        IApplicationDbContext context,
+        IDateTimeProvider time)
     {
-        _userManager = userManager;
-        _signInManager = signInManager;
+        _identityService = identityService;
         _tokens = tokens;
         _context = context;
+        _time = time;
     }
 
     public async Task<AuthResponse> Handle(RegisterCandidateCommand request, CancellationToken cancellationToken)
     {
-        var existingUser = await _userManager.FindByEmailAsync(request.Email);
+        var existingUser = await _identityService.FindUserByEmailAsync(request.Email, cancellationToken);
         if (existingUser != null)
         {
             throw new DomainRuleException("Email already registered.", "EMAIL_ALREADY_EXISTS");
         }
 
-        var user = new AppUser
-        {
-            Email = request.Email,
-            UserName = request.Email,
-            Handle = request.Handle,
-            IsActive = true,
-            EmailConfirmed = false
-        };
+        var userId = await _identityService.CreateUserAsync(
+            request.Email, 
+            request.Password, 
+            request.Handle, 
+            isActive: true, 
+            emailConfirmed: false, 
+            cancellationToken);
 
-        var result = await _userManager.CreateAsync(user, request.Password);
-        if (!result.Succeeded)
-        {
-            var errors = string.Join(", ", result.Errors.Select(e => e.Description));
-            throw new DomainRuleException($"User creation failed: {errors}", "USER_CREATION_FAILED");
-        }
+        await _identityService.AddToRoleAsync(userId, "JobSeeker", cancellationToken);
 
-        await _userManager.AddToRoleAsync(user, "JobSeeker");
-
-        // Use new constructor with userId, fullName, headline
-        var candidateProfile = new CandidateProfile(user.Id, request.FullName, request.Headline);
-
+        var candidateProfile = new CandidateProfile(userId, request.FullName, request.Headline);
         _context.CandidateProfiles.Add(candidateProfile);
         await _context.SaveChangesAsync(cancellationToken);
 
-        // Create wallet with constructor
         var wallet = new DropWalletBalance(candidateProfile.Id, 5);
         _context.DropWalletBalances.Add(wallet);
         await _context.SaveChangesAsync(cancellationToken);
 
-        var roles = await _userManager.GetRolesAsync(user);
-        var tokens = await _tokens.GenerateTokensAsync(user, roles.ToList(), null, cancellationToken);
+        var roles = await _identityService.GetUserRolesAsync(userId, cancellationToken);
+        var userDto = await _identityService.FindUserByIdAsync(userId, cancellationToken) 
+            ?? throw new DomainRuleException("User not found after creation.", "USER_NOT_FOUND");
+            
+        var tokens = await _tokens.GenerateTokensAsync(userDto, roles, null, cancellationToken);
 
         return new AuthResponse(
             tokens.AccessToken,
             tokens.RefreshToken,
             tokens.AccessTokenExpiresAtUtc,
-            user.Handle,
-            user.Email ?? string.Empty,
-            roles.ToList());
+            userDto.Handle,
+            userDto.Email,
+            roles);
     }
 }
-
-
-

@@ -62,6 +62,7 @@ public sealed class ReverseDropExpiryWorker : BackgroundService
         // Find IDs of expired reverse drops that are still 'Sent'
         var expiredDropIds = await db.ReverseDrops
             .Where(rd => rd.Status == ReverseDropStatus.Sent && rd.ExpiresAtUtc <= now)
+            .OrderBy(rd => rd.ExpiresAtUtc)
             .Select(rd => rd.Id)
             .Take(100) // Bounded batch
             .ToListAsync(stoppingToken);
@@ -127,4 +128,5 @@ public sealed class ReverseDropExpiryWorker : BackgroundService
         }
     }
 }
+
 

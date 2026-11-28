@@ -1,21 +1,19 @@
-using JobDrop.Application.Contracts.Identity;
+﻿using JobDrop.Application.Contracts.Identity;
 using JobDrop.Application.Features.Auth.DTOs;
-using JobDrop.Domain.Entities.Identity;
 using JobDrop.Domain.Exceptions;
 using MediatR;
-using Microsoft.AspNetCore.Identity;
 
 namespace JobDrop.Application.Features.Auth.Commands;
 
 public sealed class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, AuthResponse>
 {
     private readonly ITokenService _tokens;
-    private readonly UserManager<AppUser> _userManager;
+    private readonly IIdentityService _identityService;
 
-    public RefreshTokenCommandHandler(ITokenService tokens, UserManager<AppUser> userManager)
+    public RefreshTokenCommandHandler(ITokenService tokens, IIdentityService identityService)
     {
         _tokens = tokens;
-        _userManager = userManager;
+        _identityService = identityService;
     }
 
     public async Task<AuthResponse> Handle(RefreshTokenCommand request, CancellationToken cancellationToken)
@@ -24,15 +22,15 @@ public sealed class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCom
         if (!userId.HasValue)
             throw new DomainRuleException("Invalid or expired refresh token.", "INVALID_REFRESH_TOKEN");
 
-        var user = await _userManager.FindByIdAsync(userId.Value.ToString())
-            ?? throw new NotFoundException(nameof(AppUser), userId.Value);
+        var user = await _identityService.FindUserByIdAsync(userId.Value, cancellationToken)
+            ?? throw new NotFoundException("User", userId.Value);
 
         if (!user.IsActive)
             throw new DomainRuleException("Account is deactivated.", "ACCOUNT_DEACTIVATED");
 
         await _tokens.RevokeRefreshTokenAsync(request.RefreshToken, cancellationToken);
 
-        var roles = (await _userManager.GetRolesAsync(user)).ToList();
+        var roles = await _identityService.GetUserRolesAsync(user.Id, cancellationToken);
         var newTokens = await _tokens.GenerateTokensAsync(user, roles, request.DeviceInfo, cancellationToken);
 
         return new AuthResponse(
@@ -40,7 +38,7 @@ public sealed class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCom
             newTokens.RefreshToken,
             newTokens.AccessTokenExpiresAtUtc,
             user.Handle,
-            user.Email ?? string.Empty,
+            user.Email,
             roles);
     }
 }

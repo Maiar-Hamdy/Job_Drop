@@ -1,4 +1,5 @@
-﻿using JobDrop.Application.Contracts.Persistence;
+﻿using JobDrop.Application.Common;
+using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Domain.Entities.Messaging;
 using JobDrop.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -8,10 +9,12 @@ namespace JobDrop.Application.Services;
 public class ConversationService
 {
     private readonly IApplicationDbContext _context;
+    private readonly IDateTimeProvider _time;
 
-    public ConversationService(IApplicationDbContext context)
+    public ConversationService(IApplicationDbContext context, IDateTimeProvider time)
     {
         _context = context;
+        _time = time;
     }
 
     public async Task<Conversation> CreatePendingInvitationAsync(
@@ -23,8 +26,8 @@ public class ConversationService
         var conversation = new Conversation(companyId, candidateId, jobId)
         {
             State = ConversationState.PendingInvitation,
-            CreatedAtUtc = DateTimeOffset.UtcNow,
-            ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(48),
+            CreatedAtUtc = _time.UtcNow,
+            ExpiresAtUtc = _time.UtcNow.AddHours(48),
             MessagingEnabled = false
         };
 
@@ -47,7 +50,7 @@ public class ConversationService
             return false;
         }
 
-        if (conversation.ExpiresAtUtc.HasValue && DateTimeOffset.UtcNow > conversation.ExpiresAtUtc.Value)
+        if (conversation.ExpiresAtUtc.HasValue && _time.UtcNow > conversation.ExpiresAtUtc.Value)
         {
             conversation.State = ConversationState.Expired;
             await _context.SaveChangesAsync(cancellationToken);
@@ -55,10 +58,10 @@ public class ConversationService
         }
 
         conversation.State = ConversationState.Active;
-        conversation.AcceptedAtUtc = DateTimeOffset.UtcNow;
+        conversation.AcceptedAtUtc = _time.UtcNow;
         conversation.MessagingEnabled = true;
         conversation.IsExclusivityActive = true;
-        conversation.ExclusivityExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(48);
+        conversation.ExclusivityExpiresAtUtc = _time.UtcNow.AddHours(48);
 
         await _context.SaveChangesAsync(cancellationToken);
         return true;
@@ -78,7 +81,7 @@ public class ConversationService
         }
 
         conversation.State = ConversationState.Closed;
-        conversation.DeclinedAtUtc = DateTimeOffset.UtcNow;
+        conversation.DeclinedAtUtc = _time.UtcNow;
         conversation.MessagingEnabled = false;
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -95,3 +98,6 @@ public class ConversationService
         return conversation?.MessagingEnabled ?? false;
     }
 }
+
+
+
