@@ -1,12 +1,15 @@
-﻿using JobDrop.Application.Contracts.Notifications;
+﻿using System.Threading;
+using System.Threading.Tasks;
+using JobDrop.Application.Contracts.Notifications;
 using Microsoft.Extensions.Logging;
 
 namespace JobDrop.Infrastructure.Notifications;
 
 /// <summary>
-/// Stub email sender for development. Replace with SendGrid/SES in production.
+/// STUB implementation for local development. 
+/// Sprint 2 will implement real SMTP/SendGrid integration.
 /// </summary>
-public sealed class EmailSender : IEmailSender
+public class EmailSender : IEmailSender
 {
     private readonly ILogger<EmailSender> _logger;
 
@@ -17,8 +20,7 @@ public sealed class EmailSender : IEmailSender
 
     public Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("[EMAIL STUB] To: {To}, Subject: {Subject}", message.To, message.Subject);
-        // In production: integrate SendGrid, AWS SES, or similar.
+        _logger.LogInformation("STUB: Email would be sent to {To} with subject '{Subject}'", message.To, message.Subject);
         return Task.CompletedTask;
     }
 }

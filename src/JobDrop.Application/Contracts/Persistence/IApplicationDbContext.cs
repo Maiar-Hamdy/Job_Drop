@@ -1,5 +1,4 @@
-﻿using JobDrop.Domain.Entities.Identity;
-using Microsoft.EntityFrameworkCore.Infrastructure;
+﻿using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using JobDrop.Domain.Entities.Billing;
 using JobDrop.Domain.Entities.Candidates;
@@ -25,9 +24,7 @@ namespace JobDrop.Application.Contracts.Persistence;
 public interface IApplicationDbContext
 {
     DatabaseFacade Database { get; }
-    // Identity
-    DbSet<UserSession> UserSessions { get; }
-    DbSet<AccountDeletionRequest> AccountDeletionRequests { get; }
+    // Identity (UserSession and AccountDeletionRequest removed due to missing Domain entities)
 
     // Reference
     DbSet<CatalogItem> CatalogItems { get; }

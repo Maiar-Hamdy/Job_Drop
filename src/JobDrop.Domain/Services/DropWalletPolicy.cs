@@ -1,51 +1,44 @@
+﻿using System;
 using JobDrop.Domain.Entities.Drops;
 using JobDrop.Domain.Enums;
 
 namespace JobDrop.Domain.Services;
 
 /// <summary>
-/// Pure domain logic for Drop Wallet credit consumption/refund.
-/// Consumption order: Daily -> Bonus -> Special
-/// Enforces atomicity via optimistic concurrency (RowVersion).
+/// Domain policy for wallet operations (bucket order, daily limits, etc.).
+/// Delegates actual state mutations to the DropWalletBalance entity to respect encapsulation.
 /// </summary>
-public sealed class DropWalletPolicy
+public class DropWalletPolicy
 {
+    public const int DailyFreeTierCap = 20;
+    public const int MaxDistinctCompaniesPerDay = 5;
+    
+    public static string GetBucketOrder() => "Special,Bonus,Daily";
+    
+    public bool CanConsume(DropWalletBalance wallet, int requested = 1)
+    {
+        return (wallet.DailyRemaining + wallet.BonusBalance + wallet.SpecialBalance) >= requested;
+    }
+
     /// <summary>
-    /// Consumes 1 credit from the wallet following priority order.
-    /// Returns the bucket from which credit was consumed.
-    /// Throws if no credits available.
+    /// Consumes credit by delegating to the entity's TryConsumeCredit method.
+    /// Returns the bucket consumed from, or throws if insufficient credits.
     /// </summary>
     public WalletBucket ConsumeCredit(DropWalletBalance wallet)
     {
-        if (wallet is null) throw new ArgumentNullException(nameof(wallet));
-
-        if (!wallet.TryConsumeCredit(out var bucket))
+        if (wallet.TryConsumeCredit(out var bucket))
         {
-            throw new InvalidOperationException("Insufficient Drop credits. All buckets exhausted.");
+            return bucket;
         }
-
-        return bucket;
+        
+        throw new InvalidOperationException("Insufficient wallet credits");
     }
 
     /// <summary>
-    /// Refunds 1 credit to the specified bucket.
-    /// Used for SLA expiration refunds and queue cancellations.
+    /// Refunds credit by delegating to the entity's RefundCredit method.
     /// </summary>
     public void RefundCredit(DropWalletBalance wallet, WalletBucket bucket)
     {
-        if (wallet is null) throw new ArgumentNullException(nameof(wallet));
         wallet.RefundCredit(bucket);
-    }
-
-    /// <summary>
-    /// Resets daily allowance if reset time has passed.
-    /// Called at start of each dispatch operation.
-    /// </summary>
-    public void EnsureDailyReset(DropWalletBalance wallet, DateTime nowUtc)
-    {
-        if (nowUtc >= wallet.DailyResetAtUtc)
-        {
-            wallet.ResetDaily(nowUtc);
-        }
     }
 }

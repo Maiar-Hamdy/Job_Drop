@@ -23,6 +23,8 @@ public sealed class BillingController : ControllerBase
 
     [AllowAnonymous]
     [HttpPost("webhooks/paymob")]
+    [RequestSizeLimit(65536)]
+    
     public async Task<IActionResult> PaymobWebhook(CancellationToken ct)
     {
         using var reader = new StreamReader(Request.Body);

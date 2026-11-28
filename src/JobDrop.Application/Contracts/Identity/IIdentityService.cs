@@ -4,8 +4,6 @@ using System.Threading.Tasks;
 
 namespace JobDrop.Application.Contracts.Identity;
 
-public sealed record UserDto(Guid Id, string Email, string Handle, bool IsActive, bool EmailConfirmed);
-public sealed record SignInResult(bool Succeeded, bool IsLockedOut);
 
 public interface IIdentityService
 {

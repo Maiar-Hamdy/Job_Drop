@@ -7,6 +7,9 @@ using JobDrop.Application.Contracts.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
+// Alias to resolve ambiguity between Microsoft.AspNetCore.Identity.SignInResult and our custom one
+using AppSignInResult = JobDrop.Application.Contracts.Identity.SignInResult;
+
 namespace JobDrop.Infrastructure.Persistence.Identity;
 
 public sealed class IdentityService : IIdentityService
@@ -68,14 +71,22 @@ public sealed class IdentityService : IIdentityService
         }
     }
 
-    public async Task<SignInResult> CheckPasswordSignInAsync(string email, string password, bool lockoutOnFailure, CancellationToken ct = default)
+    // FIXED: Explicitly use AppSignInResult alias to avoid collision with Microsoft.AspNetCore.Identity.SignInResult
+    public async Task<AppSignInResult> CheckPasswordSignInAsync(string email, string password, bool lockoutOnFailure, CancellationToken ct = default)
     {
         var user = await _userManager.FindByEmailAsync(email);
-        if (user == null) return new SignInResult(false, false);
-        
+        if (user == null) return new AppSignInResult(false, false);
+
         var result = await _signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure);
-        return new SignInResult(result.Succeeded, result.IsLockedOut);
+        return new AppSignInResult(result.Succeeded, result.IsLockedOut);
     }
 
-    private static UserDto MapToDto(AppUser user) => new(user.Id, user.Email ?? string.Empty, user.Handle, user.IsActive, user.EmailConfirmed);
+    private static UserDto MapToDto(AppUser user) => new(
+        user.Id, 
+        user.Email, 
+        user.Handle, 
+        user.IsActive, 
+        user.EmailConfirmed, 
+        user.TokenVersion
+    );
 }

@@ -1,5 +1,5 @@
-using FluentAssertions;
-using JobDrop.Domain.Entities.Identity;
+﻿using FluentAssertions;
+using JobDrop.Infrastructure.Persistence.Identity;
 using JobDrop.IntegrationTests.Fixtures;
 using Xunit;
 

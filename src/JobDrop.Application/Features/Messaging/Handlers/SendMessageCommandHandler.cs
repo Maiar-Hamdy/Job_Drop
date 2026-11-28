@@ -58,7 +58,7 @@ public sealed class SendMessageCommandHandler
 
         if (!isCandidate && !isCompanyMember)
         {
-            throw new UnauthorizedAccessException("You are not a participant in this conversation.");
+            throw new JobDrop.Domain.Exceptions.NotFoundException("Conversation not found"); // S-03: Return 404 to prevent enumeration
         }
 
         var message = new Message

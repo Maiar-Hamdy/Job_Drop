@@ -44,7 +44,7 @@ public sealed class ProposeInterviewCommandHandler
 
         if (!isCompanyMember)
         {
-            throw new UnauthorizedAccessException("Only company members can propose interviews.");
+            throw new JobDrop.Domain.Exceptions.NotFoundException("Conversation not found"); // S-03: Return 404 to prevent enumeration
         }
 
         var proposal = new InterviewProposal

@@ -32,7 +32,7 @@ public sealed class JwtTokenService : ITokenService
         _db = db;
     }
 
-    public async Task<AuthTokens> GenerateTokensAsync(AppUser user, IEnumerable<string> roles, string? deviceInfo, CancellationToken cancellationToken = default)
+    public async Task<AuthTokens> GenerateTokensAsync(UserDto user, IEnumerable<string> roles, string? deviceInfo, CancellationToken cancellationToken = default)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SecretKey));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -41,7 +41,7 @@ public sealed class JwtTokenService : ITokenService
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-            new(JwtRegisteredClaimNames.Jti, Guid.CreateVersion7().ToString()),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new(JwtRegisteredClaimNames.Email, user.Email ?? string.Empty),
             new("handle", user.Handle),
             new("tv", user.TokenVersion.ToString())

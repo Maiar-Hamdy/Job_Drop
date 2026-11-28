@@ -1,9 +1,11 @@
+﻿using JobDrop.Application.Common;
+using AppSignInResult = JobDrop.Application.Contracts.Identity.SignInResult;
 using Xunit;
 using FluentAssertions;
 using JobDrop.Application.Contracts.Identity;
 using JobDrop.Application.Features.Auth.Commands;
 using JobDrop.Application.Features.Auth.DTOs;
-using JobDrop.Domain.Entities.Identity;
+using JobDrop.Infrastructure.Persistence.Identity;
 using JobDrop.Domain.Exceptions;
 using Microsoft.AspNetCore.Identity;
 using NSubstitute;
@@ -28,7 +30,7 @@ public class LoginCommandHandlerTests
         _signInManager = Substitute.For<SignInManager<AppUser>>(
             _userManager, contextAccessor, userPrincipalFactory, null!, null!, null!, null!);
         _tokenService = Substitute.For<ITokenService>();
-        _handler = new LoginCommandHandler(_signInManager, _userManager, _tokenService);
+        _handler = new LoginCommandHandler(new MockIdentityService(), _tokenService, new MockDateTimeProvider());
     }
 
     [Fact]
@@ -68,4 +70,21 @@ public class LoginCommandHandlerTests
         await act.Should().ThrowAsync<DomainRuleException>()
             .WithMessage("*not confirmed*");
     }
-}
+
+    private class MockIdentityService : IIdentityService
+    {
+        public Task<UserDto?> FindUserByEmailAsync(string email, CancellationToken ct = default) => Task.FromResult<UserDto?>(null);
+        public Task<UserDto?> FindUserByIdAsync(Guid id, CancellationToken ct = default) => Task.FromResult<UserDto?>(null);
+        public Task<UserDto?> FindUserByHandleAsync(string handle, CancellationToken ct = default) => Task.FromResult<UserDto?>(null);
+        public Task<Guid> CreateUserAsync(string email, string password, string handle, bool isActive, bool emailConfirmed, CancellationToken ct = default) => Task.FromResult(Guid.NewGuid());
+        public Task AddToRoleAsync(Guid userId, string role, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<IReadOnlyList<string>> GetUserRolesAsync(Guid userId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+        public Task UpdateLastLoginAsync(Guid userId, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<AppSignInResult> CheckPasswordSignInAsync(string email, string password, bool lockoutOnFailure, CancellationToken ct = default) => Task.FromResult(new AppSignInResult(true, false));
+    }
+
+    private class MockDateTimeProvider : IDateTimeProvider
+    {
+        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
+        public DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+    }}

@@ -1,6 +1,7 @@
-using Xunit;
+﻿using Xunit;
 using FluentAssertions;
 using JobDrop.Application.Common;
+using JobDrop.Application.Contracts.Identity;
 using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Application.Features.Auth.Queries;
 using JobDrop.Domain.Exceptions;
@@ -11,6 +12,7 @@ namespace JobDrop.Application.UnitTests.Features.Auth.Queries;
 public class BootstrapQueryHandlerTests
 {
     private readonly ICurrentUser _currentUser;
+    private readonly IUserService _userService;
     private readonly IApplicationDbContext _db;
     private readonly IDateTimeProvider _time;
     private readonly BootstrapQueryHandler _handler;
@@ -18,9 +20,12 @@ public class BootstrapQueryHandlerTests
     public BootstrapQueryHandlerTests()
     {
         _currentUser = Substitute.For<ICurrentUser>();
+        _userService = Substitute.For<IUserService>();
         _db = Substitute.For<IApplicationDbContext>();
         _time = Substitute.For<IDateTimeProvider>();
-        _handler = new BootstrapQueryHandler(_currentUser, _db, _time);
+        
+        // Constructor now expects: ICurrentUser, IUserService, IApplicationDbContext, IDateTimeProvider
+        _handler = new BootstrapQueryHandler(_currentUser, _userService, _db, _time);
     }
 
     [Fact]
