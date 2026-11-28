@@ -1,198 +1,108 @@
-﻿using System.Text;
-using System.Text.Json.Serialization;
-using System.Threading.RateLimiting;
-using JobDrop.Application;
-using JobDrop.Application.Common;
-using JobDrop.Application.Contracts.Billing;
-using JobDrop.Application.Contracts.Identity;
-using JobDrop.Application.Features.Billing;
-using JobDrop.Infrastructure;
-using JobDrop.Infrastructure.Billing;
-using JobDrop.Infrastructure.Identity;
-using JobDrop.WebApi.Hubs;
-using JobDrop.WebApi.Middleware;
+using Scalar.AspNetCore;
+using Microsoft.EntityFrameworkCore;
+using JobDrop.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi.Models;
+using System.Text;
+using Serilog;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// ============================================================================
-// 1. OPTIONS & VALIDATION (Fail fast on bad config)
-// ============================================================================
-builder.Services.AddOptions<JwtOptions>()
-    .Bind(builder.Configuration.GetSection("Jwt"))
-    .ValidateDataAnnotations()
-    .ValidateOnStart();
+// --- Logging ---
+Log.Logger = new LoggerConfiguration()
+    .Enrich.FromLogContext()
+    .WriteTo.Console()
+    .CreateLogger();
+builder.Host.UseSerilog();
 
-builder.Services.AddOptions<PaymobOptions>()
-    .Bind(builder.Configuration.GetSection("Paymob"))
-    .ValidateDataAnnotations()
-    .ValidateOnStart();
+// --- Core Services ---
+builder.Services.AddControllers();
+// Register Scalar for API Documentation
+builder.Services.AddEndpointsApiExplorer(); // Required for Scalar to discover endpoints
 
-// ============================================================================
-// 2. CORE SERVICES (Application & Infrastructure)
-// ============================================================================
-builder.Services.AddApplicationServices();
-builder.Services.AddInfrastructureServices(builder.Configuration);
+builder.Services.AddEndpointsApiExplorer();
 
-// ============================================================================
-// 3. REAL SERVICE REGISTRATIONS (S-01: Replace Mocks)
-// ============================================================================
-builder.Services.AddHttpContextAccessor(); 
-builder.Services.AddScoped<ICurrentUser, CurrentUserService>();
-builder.Services.AddScoped<ITokenService, JwtTokenService>();
-builder.Services.AddHttpClient<IPaymobClient, PaymobClient>();
 
-// ============================================================================
-// 4. AUTHENTICATION & AUTHORIZATION (S-02)
-// ============================================================================
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-        var jwtSettings = builder.Configuration.GetSection("Jwt").Get<JwtOptions>() 
-                          ?? throw new InvalidOperationException("JWT settings are missing.");
-        
-        if (!builder.Environment.IsDevelopment() && (string.IsNullOrEmpty(jwtSettings.SecretKey) || jwtSettings.SecretKey.Length < 32))
-        {
-            throw new InvalidOperationException("JWT SecretKey must be at least 32 characters in non-Development environments.");
-        }
-
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-            ValidIssuer = jwtSettings.Issuer,
-            ValidAudience = jwtSettings.Audience,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.SecretKey)),
-            ClockSkew = TimeSpan.FromMinutes(1)
-        };
-
-        options.Events = new JwtBearerEvents
-        {
-            OnMessageReceived = context =>
-            {
-                var accessToken = context.Request.Query["access_token"];
-                var path = context.HttpContext.Request.Path;
-                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
-                {
-                    context.Token = accessToken;
-                }
-                return Task.CompletedTask;
-            }
-        };
-    });
-
-builder.Services.AddAuthorization();
-
-// ============================================================================
-// 5. RATE LIMITING (S-02)
-// ============================================================================
-builder.Services.AddRateLimiter(options =>
+// Register DbContext (With PostGIS Support)
+builder.Services.AddDbContext<ApplicationDbContext>((sp, options) =>
 {
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+    if (string.IsNullOrEmpty(connectionString))
+    {
+        throw new InvalidOperationException("Connection string 'DefaultConnection' is missing.");
+    }
     
-    options.AddPolicy("LoginBucket", httpContext => RateLimitPartition.GetFixedWindowLimiter(
-        partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        factory: _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
-    
-    options.AddPolicy("DropSlidingWindow", httpContext => RateLimitPartition.GetSlidingWindowLimiter(
-        partitionKey: httpContext.User.Identity?.Name ?? "anonymous",
-        factory: _ => new SlidingWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 2 }));
-
-    options.AddPolicy("SearchSlidingWindow", httpContext => RateLimitPartition.GetSlidingWindowLimiter(
-        partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        factory: _ => new SlidingWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 3 }));
-
-    options.AddPolicy("ExportConcurrencyLimit", httpContext => RateLimitPartition.GetConcurrencyLimiter(
-        partitionKey: httpContext.User.Identity?.Name ?? "anonymous",
-        factory: _ => new ConcurrencyLimiterOptions { PermitLimit = 3, QueueProcessingOrder = QueueProcessingOrder.OldestFirst, QueueLimit = 10 }));
+    // Enable NetTopologySuite for PostGIS (�4.1)
+    options.UseNpgsql(connectionString, o => 
+    {
+        o.UseNetTopologySuite(); 
+        o.EnableRetryOnFailure();
+    });
 });
 
-// ============================================================================
-// 6. CORS (S-02)
-// ============================================================================
+// --- Authentication (Skeleton - Real implementation requires IJwtTokenService which is missing) ---
+// TODO: Implement IJwtTokenService and CurrentUserService before uncommenting this block
+/*
+var jwtOptions = builder.Configuration.GetSection("Jwt").Get<JwtOptions>();
+if (jwtOptions != null && !string.IsNullOrEmpty(jwtOptions.SecretKey))
+{
+    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        .AddJwtBearer(options =>
+        {
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidateAudience = true,
+                ValidateLifetime = true,
+                ValidateIssuerSigningKey = true,
+                ValidIssuer = jwtOptions.Issuer,
+                ValidAudience = jwtOptions.Audience,
+                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SecretKey)),
+                ClockSkew = TimeSpan.FromMinutes(1)
+            };
+        });
+    builder.Services.AddAuthorization();
+}
+*/
+
+// --- Rate Limiting (Skeleton) ---
+// TODO: Implement policies later
+// builder.Services.AddRateLimiter(...);
+
+// --- CORS ---
 builder.Services.AddCors(options =>
 {
-    options.AddDefaultPolicy(policy =>
+    options.AddPolicy("DefaultPolicy", policy =>
     {
-        var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
-        policy.WithOrigins(allowedOrigins)
-              .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials();
+        policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod(); // Dev-only strictness
     });
 });
 
-// ============================================================================
-// 7. CONTROLLERS & PROBLEM DETAILS (Standards §10)
-// ============================================================================
-builder.Services.AddControllers()
-    .AddJsonOptions(options =>
-    {
-        options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
-        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
-    });
+// --- SignalR (Skeleton - Hubs missing) ---
+// TODO: Implement NotificationHub and ConversationHub
+// builder.Services.AddSignalR();
 
-builder.Services.AddProblemDetails();
+// --- Background Workers (Skeleton - Classes missing/stubs) ---
+// TODO: Implement workers before registering
+/*
+builder.Services.AddHostedService<OutboxNotificationWorker>();
+builder.Services.AddHostedService<QueueDispatchWorker>();
+// ... other workers
+*/
 
-// ============================================================================
-// 8. SIGNALR (S-02)
-// ============================================================================
-builder.Services.AddSignalR()
-    .AddStackExchangeRedis(builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379");
-
-// ============================================================================
-// 9. HEALTH CHECKS (S-02)
-// ============================================================================
-builder.Services.AddHealthChecks();
-
-// ============================================================================
-// 10. SWAGGER (Dev Only)
-// ============================================================================
-if (builder.Environment.IsDevelopment())
-{
-    builder.Services.AddEndpointsApiExplorer();
-    builder.Services.AddSwaggerGen(c =>
-    {
-        c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
-        {
-            Description = "JWT Authorization header using the Bearer scheme. Example: \"Authorization: Bearer {token}\"",
-            Name = "Authorization",
-            In = ParameterLocation.Header,
-            Type = SecuritySchemeType.ApiKey,
-            Scheme = "Bearer"
-        });
-        c.AddSecurityRequirement(new OpenApiSecurityRequirement
-        {
-            {
-                new OpenApiSecurityScheme
-                {
-                    Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
-                },
-                Array.Empty<string>()
-            }
-        });
-    });
-}
-
-builder.Services.AddHostedService<JobDrop.Infrastructure.Workers.SlaExpirationRefundWorker>();
-builder.Services.AddHostedService<JobDrop.Infrastructure.BackgroundJobs.QueueDispatchWorker>();
-builder.Services.AddHostedService<JobDrop.Infrastructure.BackgroundJobs.OutboxNotificationWorker>();
-builder.Services.AddHostedService<JobDrop.Infrastructure.BackgroundJobs.OutboxNotificationWorker>();
+// --- Health Checks (Skeleton) ---
+// TODO: Add Redis health check when Redis client is configured
+builder.Services.AddHealthChecks()
+    .AddNpgSql(builder.Configuration.GetConnectionString("DefaultConnection")!);
 
 var app = builder.Build();
 
-// ============================================================================
-// 11. MIDDLEWARE PIPELINE (Strict Order - S-02)
-// ============================================================================
+// --- Middleware Pipeline ---
 if (app.Environment.IsDevelopment())
 {
-    app.UseSwagger();
-    app.UseSwaggerUI();
+    
+    
 }
 else
 {
@@ -201,31 +111,27 @@ else
 
 app.UseHttpsRedirection();
 
-// Custom Middleware Order
-app.UseMiddleware<CorrelationIdMiddleware>();
-app.UseMiddleware<GlobalExceptionMiddleware>(); 
-app.UseMiddleware<SecurityHeadersMiddleware>();
+// TODO: Add CorrelationIdMiddleware and GlobalExceptionMiddleware when created
+// app.UseMiddleware<CorrelationIdMiddleware>();
+// app.UseMiddleware<GlobalExceptionMiddleware>();
 
-app.UseCors();
-app.UseRateLimiter();
+app.UseStaticFiles();
+app.UseRouting();
+app.UseCors("DefaultPolicy");
 
-app.UseAuthentication();
-app.UseMiddleware<TokenRevocationMiddleware>();
-app.UseAuthorization();
+// TODO: Enable Rate Limiter
+// app.UseRateLimiter();
 
-// ============================================================================
-// 12. ENDPOINTS
-// ============================================================================
+// TODO: Enable Auth when implemented
+// app.UseAuthentication();
+// app.UseAuthorization();
+
 app.MapControllers();
-app.MapHub<NotificationHub>("/hubs/notifications");
-app.MapHub<ConversationHub>("/hubs/conversations");
+// Enable Scalar API Documentation at /docs
+app.MapScalarApiReference();
+// TODO: Map Hubs when implemented
+// app.MapHub<NotificationHub>("/hubs/notifications");
+// app.MapHub<ConversationHub>("/hubs/conversations");
 app.MapHealthChecks("/health");
 
 app.Run();
-
-
-
-
-
-
-

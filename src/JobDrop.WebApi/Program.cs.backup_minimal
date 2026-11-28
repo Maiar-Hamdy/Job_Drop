@@ -1,0 +1,167 @@
+using JobDrop.Infrastructure.Persistence;
+using JobDrop.Application.Services;
+using JobDrop.Domain.Services;
+using JobDrop.Infrastructure.BackgroundJobs;
+using JobDrop.Infrastructure.Workers;
+using JobDrop.Infrastructure.Billing; // Dynamic Fix
+using JobDrop.Infrastructure.Identity;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
+using Serilog;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// --- Configuration & Secrets Validation (S-04, S-06) ---
+var jwtOptions = builder.Configuration.GetSection("Jwt").Get<JwtOptions>();
+if (jwtOptions == null || string.IsNullOrEmpty(jwtOptions.SecretKey) || jwtOptions.SecretKey.Length < 32)
+{
+    if (!builder.Environment.IsDevelopment())
+        throw new InvalidOperationException("JWT SecretKey is missing or too short (<32 chars). Check environment variables.");
+}
+
+// --- Logging (S-15) ---
+Log.Logger = new LoggerConfiguration()
+    .Enrich.FromLogContext()
+    .Enrich.WithCorrelationId()
+    .WriteTo.Console()
+    .CreateLogger();
+builder.Host.UseSerilog();
+
+// --- Core Services (S-01, S-02) ---
+builder.Services.AddControllers().AddProblemDetailsConventions();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
+// Register DbContext (Once)
+builder.Services.AddDbContext<ApplicationDbContext>((sp, options) =>
+{
+    var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+    options.UseNpgsql(connectionString, o => 
+    {
+        o.UseNetTopologySuite(); // §4.1 PostGIS
+        o.EnableRetryOnFailure();
+    });
+});
+
+// Register Identity & Real Services (S-01)
+builder.Services.AddScoped<ICurrentUser, CurrentUserService>();
+builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
+builder.Services.AddScoped<IPaymobClient, PaymobClient>(); // Real client
+builder.Services.AddScoped<IResourceAuthorizer, ResourceAuthorizer>(); // S-03 IDOR protection
+
+// Register Application Layer Dependencies
+builder.Services.AddScoped<IDateTimeProvider, UtcDateTimeProvider>();
+builder.Services.AddScoped<IRefundSafetyService, RefundSafetyService>();
+builder.Services.AddScoped<ISlaDeadlineCalculator, SlaDeadlineCalculator>();
+builder.Services.AddScoped<IBlindScreeningService, BlindScreeningService>();
+builder.Services.AddScoped<ICvRedactor, CvRedactor>();
+
+// --- Authentication Pipeline (S-02) ---
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtOptions.Issuer,
+            ValidAudience = jwtOptions.Audience,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SecretKey)),
+            ClockSkew = TimeSpan.FromMinutes(1)
+        };
+        
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
+    });
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("PlatformAdmin", policy => policy.RequireRole("PlatformAdmin"));
+    options.AddPolicy("Recruiter", policy => policy.RequireRole("Recruiter"));
+    options.AddPolicy("Candidate", policy => policy.RequireRole("Candidate"));
+});
+
+// --- Rate Limiting (S-02) ---
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = 429;
+    options.AddFixedWindowLimiter("LoginBucket", opt => { opt.Window = TimeSpan.FromMinutes(5); opt.PermitLimit = 5; });
+    options.AddSlidingWindowLimiter("DropSlidingWindow", opt => { opt.Window = TimeSpan.FromMinutes(1); opt.PermitLimit = 10; opt.SegmentsPerWindow = 10; });
+    options.AddSlidingWindowLimiter("SearchSlidingWindow", opt => { opt.Window = TimeSpan.FromSeconds(30); opt.PermitLimit = 20; opt.SegmentsPerWindow = 6; });
+});
+
+// --- CORS (S-02) ---
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("DefaultPolicy", policy =>
+    {
+        policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
+    });
+});
+
+// --- SignalR (S-02) ---
+builder.Services.AddSignalR().AddStackExchangeRedis(builder.Configuration.GetConnectionString("Redis"), options =>
+{
+    options.Configuration = "abortConnect=false";
+});
+
+// --- Background Workers (S-02, §3.7) ---
+builder.Services.AddHostedService<OutboxNotificationWorker>();
+builder.Services.AddHostedService<QueueDispatchWorker>();
+builder.Services.AddHostedService<SlaExpirationRefundWorker>();
+builder.Services.AddHostedService<ReverseDropExpiryWorker>();
+builder.Services.AddHostedService<PaymobReconcilerWorker>();
+builder.Services.AddHostedService<DocumentScanWorker>();
+builder.Services.AddHostedService<AccountDeletionPurgeWorker>();
+
+// --- Health Checks (S-02) ---
+builder.Services.AddHealthChecks()
+    .AddNpgSql(builder.Configuration.GetConnectionString("DefaultConnection")!)
+    .AddRedis(builder.Configuration.GetConnectionString("Redis")!);
+
+// --- Build App ---
+var app = builder.Build();
+
+// --- Middleware Pipeline (Strict Order S-02) ---
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+else
+{
+    app.UseHsts();
+}
+
+app.UseHttpsRedirection();
+app.UseMiddleware<CorrelationIdMiddleware>(); 
+app.UseMiddleware<GlobalExceptionMiddleware>(); 
+app.UseStaticFiles();
+app.UseRouting();
+app.UseCors("DefaultPolicy");
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapControllers();
+app.MapHub<NotificationHub>("/hubs/notifications");
+app.MapHub<ConversationHub>("/hubs/conversations");
+app.MapHealthChecks("/health");
+
+app.Run();
