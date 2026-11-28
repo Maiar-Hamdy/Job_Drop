@@ -43,7 +43,7 @@ public sealed class SqlSpatialOperatingAreaQuery : IOperatingAreaQuery
     /// </summary>
     public Task<bool> ContainsPointAsync(Guid operatingAreaId, GeoPoint point, CancellationToken cancellationToken)
     {
-        // TODO: Call external GIS API: GET /api/gis/contains?areaId={operatingAreaId}&lat={point.Latitude}&lon={point.Longitude}
+        // TODO: Call external GIS API: GET /api/gis/contains?areaId={operatingAreaId}&lat={point.Location.Location.Latitude}&lon={point.Location.Location.Longitude}
         return Task.FromResult(false);
     }
 
@@ -53,7 +53,9 @@ public sealed class SqlSpatialOperatingAreaQuery : IOperatingAreaQuery
     /// </summary>
     public Task<OperatingAreaInfo?> FindAreaForPointAsync(GeoPoint point, CancellationToken cancellationToken)
     {
-        // TODO: Call external GIS API: GET /api/gis/find-area?lat={point.Latitude}&lon={point.Longitude}
+        // TODO: Call external GIS API: GET /api/gis/find-area?lat={point.Location.Location.Latitude}&lon={point.Location.Location.Longitude}
         return Task.FromResult<OperatingAreaInfo?>(null);
     }
 }
+
+

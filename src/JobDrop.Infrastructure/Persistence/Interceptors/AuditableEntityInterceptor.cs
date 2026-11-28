@@ -1,4 +1,4 @@
-using JobDrop.Application.Common;
+﻿using JobDrop.Application.Common;
 using JobDrop.Domain.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -8,9 +8,9 @@ namespace JobDrop.Infrastructure.Persistence.Interceptors;
 public sealed class AuditableEntityInterceptor : SaveChangesInterceptor
 {
     private readonly ICurrentUser _currentUser;
-    private readonly IDateTimeProvider _dateTime;
+    private readonly JobDrop.Domain.Common.IDateTimeProvider _dateTime;
 
-    public AuditableEntityInterceptor(ICurrentUser currentUser, IDateTimeProvider dateTime)
+    public AuditableEntityInterceptor(ICurrentUser currentUser, JobDrop.Domain.Common.IDateTimeProvider dateTime)
     {
         _currentUser = currentUser;
         _dateTime = dateTime;

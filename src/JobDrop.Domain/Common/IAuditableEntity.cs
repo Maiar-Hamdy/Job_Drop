@@ -1,4 +1,4 @@
-namespace JobDrop.Domain.Common;
+﻿namespace JobDrop.Domain.Common;
 
 public interface IAuditableEntity
 {
@@ -10,5 +10,5 @@ public interface IAuditableEntity
 
 public interface IHasRowVersion
 {
-    byte[] RowVersion { get; set; }
+    uint Version { get; }
 }

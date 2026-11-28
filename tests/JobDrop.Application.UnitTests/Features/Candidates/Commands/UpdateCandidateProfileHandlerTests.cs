@@ -35,8 +35,7 @@ public sealed class UpdateCandidateProfileHandlerTests
             fullName: "Test User",
             id: profileId,
             headline: "Old Headline",
-            summary: "Old Summary",
-            rowVersion: rowVersion);
+            summary: "Old Summary");
         
         context.CandidateProfiles.Add(profile);
         await context.SaveChangesAsync();
@@ -69,8 +68,7 @@ public sealed class UpdateCandidateProfileHandlerTests
             fullName: "Test User",
             id: profileId,
             headline: "Old Headline",
-            summary: "Old Summary",
-            rowVersion: rowVersion);
+            summary: "Old Summary");
         
         context.CandidateProfiles.Add(profile);
         await context.SaveChangesAsync();
@@ -105,3 +103,4 @@ public sealed class UpdateCandidateProfileHandlerTests
         Assert.False(result);
     }
 }
+

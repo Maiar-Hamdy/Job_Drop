@@ -1,69 +1,100 @@
+﻿using JobDrop.Domain.Common;
 using JobDrop.Domain.Services;
 using Xunit;
 
 namespace JobDrop.Domain.UnitTests.Services;
 
-public sealed class SlaDeadlineCalculatorTests
+public class SlaDeadlineCalculatorTests
 {
-    [Fact]
-    public void CalculateDueAtUtc_WithNullCalendar_Adds48Hours()
+    private readonly SlaDeadlineCalculator _calculator = new();
+    private readonly TestDateTimeProvider _dateTimeProvider = new();
+
+    private class TestDateTimeProvider : IDateTimeProvider
     {
-        var calc = new SlaDeadlineCalculator();
-        var delivered = new DateTime(2026, 11, 26, 10, 0, 0, DateTimeKind.Utc);
-
-        var due = calc.CalculateDueAtUtc(delivered, calendar: null, holidays: null);
-
-        Assert.Equal(delivered.AddHours(48), due);
+        public DateTimeOffset UtcNow { get; set; } = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);
     }
 
     [Fact]
-    public void CalculateDueAtUtc_WeekendSkipped_AddsMoreThan48Hours()
+    public void CalculateDueAtUtc_ShouldAdd48Hours()
     {
-        // Friday 10:00 UTC + 48h = Sunday 10:00 UTC
-        // If calendar skips weekends, should be Monday 10:00 UTC
-        var calc = new SlaDeadlineCalculator();
-        var friday = new DateTime(2026, 11, 27, 10, 0, 0, DateTimeKind.Utc); // Friday
+        // Arrange
+        var deliveredAt = new DateTimeOffset(2026, 11, 28, 10, 0, 0, TimeSpan.Zero);
+        _dateTimeProvider.UtcNow = deliveredAt;
 
-        var due = calc.CalculateDueAtUtc(friday, calendar: null, holidays: null);
+        // Act
+        var dueAt = _calculator.CalculateDueAtUtc(deliveredAt, _dateTimeProvider);
 
-        // Without calendar, strict 48h
-        Assert.Equal(friday.AddHours(48), due);
+        // Assert
+        Assert.Equal(deliveredAt.AddHours(48), dueAt);
     }
 
     [Fact]
-    public void IsExpired_WhenPastDue_ReturnsTrue()
+    public void CalculateDueAtUtc_WithNullCalendar_ShouldUseStrict48Hours()
     {
-        var calc = new SlaDeadlineCalculator();
-        var dueAtUtc = DateTime.UtcNow.AddHours(-1);
-        var nowUtc = DateTime.UtcNow;
+        // Arrange
+        var deliveredAt = new DateTimeOffset(2026, 11, 28, 10, 0, 0, TimeSpan.Zero);
+        _dateTimeProvider.UtcNow = deliveredAt;
 
-        var expired = calc.IsExpired(dueAtUtc, nowUtc);
+        // Act
+        var dueAt = _calculator.CalculateDueAtUtc(deliveredAt, _dateTimeProvider, calendar: null, holidays: null);
 
-        Assert.True(expired);
+        // Assert
+        Assert.Equal(deliveredAt.AddHours(48), dueAt);
     }
 
     [Fact]
-    public void IsExpired_WhenFuture_ReturnsFalse()
+    public void IsExpired_WhenCurrentTimeAfterDueAt_ShouldReturnTrue()
     {
-        var calc = new SlaDeadlineCalculator();
-        var dueAtUtc = DateTime.UtcNow.AddHours(1);
-        var nowUtc = DateTime.UtcNow;
+        // Arrange
+        var dueAt = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);
+        _dateTimeProvider.UtcNow = new DateTimeOffset(2026, 11, 28, 13, 0, 0, TimeSpan.Zero);
 
-        var expired = calc.IsExpired(dueAtUtc, nowUtc);
+        // Act
+        var isExpired = _calculator.IsExpired(dueAt, _dateTimeProvider);
 
-        Assert.False(expired);
+        // Assert
+        Assert.True(isExpired);
     }
 
     [Fact]
-    public void GetRemainingSeconds_WhenFuture_ReturnsPositive()
+    public void IsExpired_WhenCurrentTimeBeforeDueAt_ShouldReturnFalse()
     {
-        var calc = new SlaDeadlineCalculator();
-        var dueAtUtc = DateTime.UtcNow.AddMinutes(30);
-        var nowUtc = DateTime.UtcNow;
+        // Arrange
+        var dueAt = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);
+        _dateTimeProvider.UtcNow = new DateTimeOffset(2026, 11, 28, 11, 0, 0, TimeSpan.Zero);
 
-        var remaining = calc.GetRemainingSeconds(dueAtUtc, nowUtc);
+        // Act
+        var isExpired = _calculator.IsExpired(dueAt, _dateTimeProvider);
 
-        Assert.True(remaining > 0);
-        Assert.True(remaining <= 30 * 60);
+        // Assert
+        Assert.False(isExpired);
+    }
+
+    [Fact]
+    public void GetRemainingSeconds_WhenNotExpired_ShouldReturnPositiveSeconds()
+    {
+        // Arrange
+        var dueAt = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);
+        _dateTimeProvider.UtcNow = new DateTimeOffset(2026, 11, 28, 11, 0, 0, TimeSpan.Zero);
+
+        // Act
+        var remaining = _calculator.GetRemainingSeconds(dueAt, _dateTimeProvider);
+
+        // Assert
+        Assert.Equal(3600, remaining); // 1 hour = 3600 seconds
+    }
+
+    [Fact]
+    public void GetRemainingSeconds_WhenExpired_ShouldReturnZero()
+    {
+        // Arrange
+        var dueAt = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);
+        _dateTimeProvider.UtcNow = new DateTimeOffset(2026, 11, 28, 13, 0, 0, TimeSpan.Zero);
+
+        // Act
+        var remaining = _calculator.GetRemainingSeconds(dueAt, _dateTimeProvider);
+
+        // Assert
+        Assert.Equal(0, remaining);
     }
 }

@@ -1,4 +1,5 @@
 ﻿using JobDrop.Application.Common;
+using JobDrop.Domain.Common;
 using AppSignInResult = JobDrop.Application.Contracts.Identity.SignInResult;
 using Xunit;
 using FluentAssertions;
@@ -92,3 +93,4 @@ public class LoginCommandHandlerTests
         public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
         public DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
     }}
+

@@ -19,17 +19,33 @@ public sealed class OutboxMessage : BaseEntity
         Status = JobDrop.Domain.Enums.OutboxStatus.Delivered;
     }
 
-    public void MarkFailed(string? errorMessage = null)
+        public void MarkFailed(string? errorMessage, DateTimeOffset now)
     {
         Status = JobDrop.Domain.Enums.OutboxStatus.Failed;
         RetryCount++;
-        NextAttemptAtUtc = DateTime.UtcNow.AddMinutes(Math.Pow(2, RetryCount));
+        LastError = errorMessage;
+        
+        // Exponential backoff: 1m, 5m, 15m, 1h, 4h
+        var backoffMinutes = RetryCount switch
+        {
+            1 => 1,
+            2 => 5,
+            3 => 15,
+            4 => 60,
+            _ => 240 // 4 hours for 5th and subsequent attempts
+        };
+        
+        NextAttemptAtUtc = now.AddMinutes(backoffMinutes);
     }
 
-    public void MarkDeadLettered()
+        public void MarkDeadLettered(DateTimeOffset now)
     {
         Status = JobDrop.Domain.Enums.OutboxStatus.DeadLettered;
-        DeadLetteredAtUtc = DateTime.UtcNow;
+        DeadLetteredAtUtc = now;
+    }
+    public void MarkProcessed(DateTimeOffset now)
+    {
+        ProcessedAtUtc = now;
     }
 
     public JobDrop.Domain.Enums.NotificationChannel Channel { get; private set; } = JobDrop.Domain.Enums.NotificationChannel.InApp;
@@ -49,3 +65,6 @@ public sealed class OutboxMessage : BaseEntity
         return message;
     }
 }
+
+
+

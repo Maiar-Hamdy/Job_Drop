@@ -15,3 +15,9 @@ public sealed class CreateStartingPointCommandValidator : AbstractValidator<Crea
         RuleFor(x => x.Longitude).InclusiveBetween(-180.0, 180.0);
     }
 }
+
+
+
+
+
+

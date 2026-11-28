@@ -1,4 +1,5 @@
-﻿using JobDrop.Infrastructure.Persistence.Configurations;
+﻿using JobDrop.Domain.Common;
+using JobDrop.Infrastructure.Persistence.Configurations;
 using NetTopologySuite;
 using NetTopologySuite.Geometries;
 using JobDrop.Application.Common;
@@ -139,12 +140,17 @@ public sealed class ApplicationDbContext : IdentityDbContext<AppUser, AppRole, G
         // §4.1: Enable PostGIS extension
         builder.HasPostgresExtension("postgis");
 
-        // §4.2: Configure PostgreSQL xmin concurrency token for all ConcurrentAuditableEntity types
+        // §4.2: Configure PostgreSQL xmin concurrency token for all IHasRowVersion types
         foreach (var entityType in builder.Model.GetEntityTypes())
         {
-            if (typeof(ConcurrentAuditableEntity).IsAssignableFrom(entityType.ClrType))
+            if (typeof(IHasRowVersion).IsAssignableFrom(entityType.ClrType))
             {
-                entityType.FindProperty("Version")?.SetIsRowVersion(true);
+                var property = entityType.FindProperty("Version");
+                if (property != null)
+                {
+                    property.IsConcurrencyToken = true;
+                    property.ValueGenerated = Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.OnAddOrUpdate;
+                }
             }
         }
 
@@ -165,4 +171,16 @@ public sealed class ApplicationDbContext : IdentityDbContext<AppUser, AppRole, G
         builder.Entity<IdentityRoleClaim<Guid>>().ToTable("AspNetRoleClaims");
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
 

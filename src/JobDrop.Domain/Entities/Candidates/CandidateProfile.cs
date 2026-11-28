@@ -2,7 +2,7 @@
 
 namespace JobDrop.Domain.Entities.Candidates;
 
-public sealed class CandidateProfile : BaseEntity
+public sealed class CandidateProfile : ConcurrentAuditableEntity
 {
     public Guid UserId { get; private set; }
     public string FullName { get; private set; } = string.Empty;
@@ -47,8 +47,6 @@ public sealed class CandidateProfile : BaseEntity
     {
         DropThemeCode = dropThemeCode;
     }
-    public uint Version { get; private set; }
-
     public bool IsActive { get; private set; } = true;
 
     public void Deactivate()
@@ -77,14 +75,12 @@ public sealed class CandidateProfile : BaseEntity
         string fullName,
         Guid? id = null,
         string? headline = null,
-        string? summary = null,
-        byte[]? rowVersion = null)
+        string? summary = null)
     {
         var profile = new CandidateProfile(userId, fullName);
         if (id.HasValue) profile.Id = id.Value;
         if (!string.IsNullOrWhiteSpace(headline)) profile.Headline = headline;
         if (!string.IsNullOrWhiteSpace(summary)) profile.Summary = summary;
-        if (rowVersion != null) profile.RowVersion = rowVersion;
         return profile;
     }
 
@@ -94,6 +90,9 @@ public sealed class CandidateProfile : BaseEntity
     public double MatchScore { get; set; }
     public string? MatchBand { get; set; }
 }
+
+
+
 
 
 

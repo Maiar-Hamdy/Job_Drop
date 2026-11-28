@@ -1,4 +1,5 @@
-﻿using JobDrop.Application.Common;
+﻿using JobDrop.Domain.Common;
+using JobDrop.Application.Common;
 using JobDrop.Application.Contracts.Identity;
 using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Application.Features.Auth.DTOs;
@@ -71,3 +72,4 @@ public sealed class BootstrapQueryHandler : IRequestHandler<BootstrapQuery, Boot
             _time.UtcNow);
     }
 }
+

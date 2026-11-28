@@ -63,7 +63,7 @@ public sealed class SpatialSearchQueryHandler : IRequestHandler<SpatialSearchQue
 
             var distance = CalculateHaversineDistance(
                 request.Latitude, request.Longitude,
-                office.Latitude, office.Longitude);
+                office.Location.Latitude, office.Location.Longitude);
 
             if (distance > request.RadiusInKm) continue;
 
@@ -76,8 +76,8 @@ public sealed class SpatialSearchQueryHandler : IRequestHandler<SpatialSearchQue
                 job.Title,
                 companyName,
                 Math.Round(distance, 2),
-                office.Latitude,
-                office.Longitude));
+                office.Location.Latitude,
+                office.Location.Longitude));
         }
 
         var ordered = discovered.OrderBy(j => j.DistanceInKm).ToList();
@@ -107,4 +107,11 @@ public sealed class SpatialSearchQueryHandler : IRequestHandler<SpatialSearchQue
         return R * c;
     }
 }
+
+
+
+
+
+
+
 

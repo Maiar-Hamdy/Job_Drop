@@ -17,9 +17,10 @@ public sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(x => x.ProviderTransactionId).HasMaxLength(200);
         builder.Property(x => x.Currency).HasMaxLength(8).IsRequired();
         builder.Property(x => x.FailureReason).HasMaxLength(1000);
-        builder.Property(x => x.RowVersion).IsRowVersion();
+        builder.Property(x => x.Version).IsRowVersion();
         builder.HasIndex(x => x.MerchantReference).IsUnique();
         builder.HasIndex(x => x.ProviderTransactionId).IsUnique()
             .HasFilter(@"""ProviderTransactionId"" IS NOT NULL");
     }
 }
+

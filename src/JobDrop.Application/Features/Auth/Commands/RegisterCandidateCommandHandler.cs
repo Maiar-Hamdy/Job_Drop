@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using JobDrop.Domain.Common;
 using JobDrop.Application.Common;
 using JobDrop.Application.Contracts.Identity;
 using JobDrop.Application.Contracts.Persistence;
@@ -106,3 +107,4 @@ public sealed class RegisterCandidateCommandHandler : IRequestHandler<RegisterCa
         }
     }
 }
+

@@ -15,7 +15,8 @@ public sealed class ReverseDropPoolConfiguration : IEntityTypeConfiguration<Reve
         builder.HasIndex(x => new { x.CompanyId, x.CycleStartUtc });
         
         // Optimistic Concurrency
-        builder.Property(x => x.RowVersion).IsRowVersion();
+        builder.Property(x => x.Version).IsRowVersion();
     }
 }
+
 

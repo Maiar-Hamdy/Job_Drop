@@ -1,5 +1,6 @@
 ﻿using System.Data;
 using System.Text.Json;
+using JobDrop.Domain.Common;
 using JobDrop.Application.Common;
 using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Application.Features.Billing.Services;
@@ -75,7 +76,7 @@ public sealed class DispatchDropCommandHandler : IRequestHandler<DispatchDropCom
                 .FirstOrDefaultAsync(j => j.Id == request.JobId, cancellationToken)
                 ?? throw new DomainRuleException("Job not found");
 
-            var today = _time.Today;
+            var today = DateOnly.FromDateTime(_time.UtcNow.UtcDateTime);
             var intake = await _context.JobDailyIntakes
                 .FirstOrDefaultAsync(i => i.JobId == request.JobId && i.MarketDate == today, cancellationToken);
 
@@ -194,3 +195,8 @@ public sealed class DispatchDropCommandHandler : IRequestHandler<DispatchDropCom
         }
     }
 }
+
+
+
+
+

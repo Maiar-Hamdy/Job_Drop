@@ -17,7 +17,7 @@ public static class ConstraintsConfiguration
         {
             b.HasIndex(a => a.IdempotencyKey)
                 .IsUnique()
-                .HasFilter("IdempotencyKey IS NOT NULL")
+                .HasFilter("\"IdempotencyKey\" IS NOT NULL")
                 .HasDatabaseName("IX_Applications_IdempotencyKey_Unique");
         });
 
@@ -25,7 +25,7 @@ public static class ConstraintsConfiguration
         {
             b.HasIndex(e => e.IdempotencyKey)
                 .IsUnique()
-                .HasFilter("IdempotencyKey IS NOT NULL")
+                .HasFilter("\"IdempotencyKey\" IS NOT NULL")
                 .HasDatabaseName("IX_DropLedgerEntries_IdempotencyKey_Unique");
         });
 
@@ -40,23 +40,24 @@ public static class ConstraintsConfiguration
         // §4.4: CHECK constraints for wallet balances
         builder.Entity<DropWalletBalance>(b =>
         {
-            b.ToTable(t => t.HasCheckConstraint("CK_DropWalletBalance_DailyRemaining", "DailyRemaining >= 0"));
-            b.ToTable(t => t.HasCheckConstraint("CK_DropWalletBalance_BonusBalance", "BonusBalance >= 0"));
-            b.ToTable(t => t.HasCheckConstraint("CK_DropWalletBalance_SpecialBalance", "SpecialBalance >= 0"));
+            b.ToTable(t => t.HasCheckConstraint("CK_DropWalletBalance_DailyRemaining", "\"DailyRemaining\" >= 0"));
+            b.ToTable(t => t.HasCheckConstraint("CK_DropWalletBalance_BonusBalance", "\"BonusBalance\" >= 0"));
+            b.ToTable(t => t.HasCheckConstraint("CK_DropWalletBalance_SpecialBalance", "\"SpecialBalance\" >= 0"));
         });
 
         // §4.4: Daily intake cap constraint
         builder.Entity<JobDailyIntake>(b =>
         {
-            b.ToTable(t => t.HasCheckConstraint("CK_JobDailyIntake_DeliveredCount", "DeliveredCount >= 0"));
+            b.ToTable(t => t.HasCheckConstraint("CK_JobDailyIntake_DeliveredCount", "\"DeliveredCount\" >= 0"));
         });
 
         // §4.4: Partial index for pending SLAs (hot path for expiration worker)
-        builder.Entity<global::JobDrop.Domain.Entities.Sla.ApplicationSla>(b =>
+        builder.Entity<global::JobDrop.Domain.Entities.Drops.ApplicationSla>(b =>
         {
             b.HasIndex(s => s.DueAtUtc)
-                .HasFilter("Status = 'Pending'")
+                .HasFilter("\"Status\" = 'Pending'")
                 .HasDatabaseName("IX_ApplicationSlas_DueAtUtc_Pending");
         });
     }
 }
+

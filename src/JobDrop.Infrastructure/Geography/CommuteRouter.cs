@@ -1,4 +1,4 @@
-using JobDrop.Application.Contracts.Geography;
+﻿using JobDrop.Application.Contracts.Geography;
 using JobDrop.Domain.ValueObjects;
 
 namespace JobDrop.Infrastructure.Geography;
@@ -27,3 +27,5 @@ public sealed class CommuteRouter : ICommuteRouter
         return Task.FromResult(new CommuteMatrixResult(routes));
     }
 }
+
+

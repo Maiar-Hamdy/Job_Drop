@@ -1,4 +1,5 @@
 ﻿using JobDrop.Application.Features.Billing.Services;
+using JobDrop.Domain.Common;
 using JobDrop.Application.Common;
 using System;
 using System.Threading;
@@ -54,8 +55,7 @@ public sealed class DispatchDropHandlerTests
         var wallet = DropWalletBalance.CreateForTest(
             candidateProfileId: candidateId,
             dailyLimit: 5,
-            dailyRemaining: 5,
-            rowVersion: rowVersion);
+            dailyRemaining: 5);
         context.DropWalletBalances.Add(wallet);
         
         await context.SaveChangesAsync();
@@ -63,7 +63,7 @@ public sealed class DispatchDropHandlerTests
         // Use job.Id for the command, NOT a random Guid!
         var command = new DispatchDropCommand(job.Id, candidateId, "test-idempotency-key");
         var walletPolicy = new DropWalletPolicy();
-        var handler = new DispatchDropCommandHandler(context, walletPolicy, new SystemDateTimeProvider(), _refundSafetyService);
+        var handler = new DispatchDropCommandHandler(context, walletPolicy, new TestDateTimeProvider(), _refundSafetyService);
 
         // Act
         var result = await handler.Handle(command, CancellationToken.None);
@@ -104,15 +104,14 @@ public sealed class DispatchDropHandlerTests
             dailyLimit: 5,
             dailyRemaining: 0,
             bonusBalance: 0,
-            specialBalance: 0,
-            rowVersion: rowVersion);
+            specialBalance: 0);
         context.DropWalletBalances.Add(wallet);
         
         await context.SaveChangesAsync();
 
         var command = new DispatchDropCommand(job.Id, candidateId, "test-idempotency-key-2");
         var walletPolicy = new DropWalletPolicy();
-        var handler = new DispatchDropCommandHandler(context, walletPolicy, new SystemDateTimeProvider(), _refundSafetyService);
+        var handler = new DispatchDropCommandHandler(context, walletPolicy, new TestDateTimeProvider(), _refundSafetyService);
 
         // Act & Assert
         await Assert.ThrowsAsync<InvalidOperationException>(() => 
@@ -143,15 +142,14 @@ public sealed class DispatchDropHandlerTests
             dailyLimit: 5,
             dailyRemaining: 0,
             bonusBalance: 3,
-            specialBalance: 0,
-            rowVersion: rowVersion);
+            specialBalance: 0);
         context.DropWalletBalances.Add(wallet);
         
         await context.SaveChangesAsync();
 
         var command = new DispatchDropCommand(job.Id, candidateId, "test-idempotency-key-3");
         var walletPolicy = new DropWalletPolicy();
-        var handler = new DispatchDropCommandHandler(context, walletPolicy, new SystemDateTimeProvider(), _refundSafetyService);
+        var handler = new DispatchDropCommandHandler(context, walletPolicy, new TestDateTimeProvider(), _refundSafetyService);
 
         // Act
         var result = await handler.Handle(command, CancellationToken.None);
@@ -166,4 +164,8 @@ public sealed class DispatchDropHandlerTests
     }
 }
 
-
+// Test helper for IDateTimeProvider
+internal class TestDateTimeProvider : JobDrop.Domain.Common.IDateTimeProvider
+{
+    public DateTimeOffset UtcNow { get; set; } = DateTimeOffset.UtcNow;
+}

@@ -21,8 +21,11 @@ public sealed class ApplicationDbContextFactory : IDesignTimeDbContextFactory<Ap
             ?? "Host=localhost;Database=JobDrop;Username=postgres;Password=postgres";
 
         // CRITICAL: UseNetTopologySuite MUST be called here for dotnet ef tools to work
-        optionsBuilder.UseNpgsql(connectionString);
+        optionsBuilder.UseNpgsql(connectionString, o => o.UseNetTopologySuite());
 
         return new ApplicationDbContext(optionsBuilder.Options);
     }
 }
+
+
+

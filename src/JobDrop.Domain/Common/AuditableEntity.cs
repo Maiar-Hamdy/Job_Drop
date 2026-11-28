@@ -1,4 +1,4 @@
-namespace JobDrop.Domain.Common;
+﻿namespace JobDrop.Domain.Common;
 
 public abstract class AuditableEntity : BaseEntity, IAuditableEntity
 {
@@ -10,5 +10,5 @@ public abstract class AuditableEntity : BaseEntity, IAuditableEntity
 
 public abstract class ConcurrentAuditableEntity : AuditableEntity, IHasRowVersion
 {
-    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+    public uint Version { get; private set; }
 }

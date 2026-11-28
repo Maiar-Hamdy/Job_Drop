@@ -1,4 +1,5 @@
-﻿using JobDrop.Application.Common;
+﻿using JobDrop.Domain.Common;
+using JobDrop.Application.Common;
 using JobDrop.Application.Contracts.Identity;
 using JobDrop.Application.Features.Auth.DTOs;
 using JobDrop.Domain.Exceptions;
@@ -52,3 +53,5 @@ public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResp
             roles);
     }
 }
+
+

@@ -1,4 +1,5 @@
 ﻿using Xunit;
+using JobDrop.Domain.Common;
 using FluentAssertions;
 using JobDrop.Application.Common;
 using JobDrop.Application.Contracts.Identity;

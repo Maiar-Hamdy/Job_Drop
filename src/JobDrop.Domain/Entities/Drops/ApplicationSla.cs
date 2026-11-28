@@ -3,7 +3,7 @@ using JobDrop.Domain.Enums;
 
 namespace JobDrop.Domain.Entities.Drops;
 
-public sealed class ApplicationSla : BaseEntity
+public sealed class ApplicationSla : ConcurrentAuditableEntity
 {
     public Guid ApplicationId { get; private set; }
     public DateTime StartedAtUtc { get; private set; }
@@ -34,8 +34,6 @@ public sealed class ApplicationSla : BaseEntity
     {
         Status = SlaStatus.ExpiredRefunded;
     }
-    public uint Version { get; private set; }
-
     /// <summary>
     /// Marks this SLA as expired and triggers refund workflow.
     /// Called by SlaExpirationRefundWorker when DueAtUtc has passed
@@ -46,5 +44,7 @@ public sealed class ApplicationSla : BaseEntity
         Status = JobDrop.Domain.Enums.SlaStatus.ExpiredRefunded;
     }
 }
+
+
 
 

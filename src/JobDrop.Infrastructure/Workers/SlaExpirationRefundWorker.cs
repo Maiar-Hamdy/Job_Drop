@@ -1,13 +1,12 @@
+﻿using JobDrop.Domain.Common;
+using JobDrop.Application.Common;
 using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Domain.Entities.Drops;
 using JobDrop.Domain.Enums;
-using JobDrop.Domain.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-
-using SlaEntity = global::JobDrop.Domain.Entities.Drops.ApplicationSla;
 
 namespace JobDrop.Infrastructure.Workers;
 
@@ -43,6 +42,10 @@ public sealed class SlaExpirationRefundWorker : BackgroundService
             {
                 break;
             }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                _logger.LogWarning(ex, "Concurrency conflict during SLA refund. Will retry on next cycle.");
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "An error occurred while processing SLA expirations.");
@@ -57,11 +60,11 @@ public sealed class SlaExpirationRefundWorker : BackgroundService
     {
         using var scope = _services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
-        var walletPolicy = scope.ServiceProvider.GetRequiredService<DropWalletPolicy>();
+        var dateTimeProvider = scope.ServiceProvider.GetRequiredService<IDateTimeProvider>();
 
-        var nowUtc = DateTime.UtcNow;
+        var nowUtc = dateTimeProvider.UtcNow;
 
-        // DueAtUtc lives on ApplicationSla, NOT on Application.
+        // Find pending SLAs that have passed their DueAtUtc
         var expiredSlas = await db.ApplicationSlas
             .Where(s => s.Status == SlaStatus.Pending
                      && s.RespondedAtUtc == null
@@ -72,7 +75,7 @@ public sealed class SlaExpirationRefundWorker : BackgroundService
 
         if (expiredSlas.Count == 0) return;
 
-        _logger.LogInformation("Found {Count} expired SLA(s) to refund.", expiredSlas.Count);
+        _logger.LogInformation("Found {Count} expired SLA(s) to evaluate.", expiredSlas.Count);
 
         foreach (var sla in expiredSlas)
         {
@@ -84,15 +87,17 @@ public sealed class SlaExpirationRefundWorker : BackgroundService
             if (application is null)
             {
                 _logger.LogWarning("SLA {SlaId} has no Application {ApplicationId}.", sla.Id, sla.ApplicationId);
+                sla.MarkExpired(); // Mark as expired to clear from pending
                 continue;
             }
 
-            // Terminal-state guard (acts as a logical lease against re-processing).
-            if (application.Status != DropStatus.Delivered &&
-                application.Status != DropStatus.Opened &&
-                application.Status != DropStatus.Queued)
+            // Terminal-state guard: only refund if still in a state that can expire
+            if (application.Status == DropStatus.Rejected || 
+                application.Status == DropStatus.ExpiredRefunded || 
+                application.Status == DropStatus.Withdrawn ||
+                application.Status == DropStatus.Hired)
             {
-                sla.MarkExpired();
+                sla.MarkExpired(); // Already handled, just clear SLA
                 continue;
             }
 
@@ -113,12 +118,17 @@ public sealed class SlaExpirationRefundWorker : BackgroundService
             if (wallet is null)
             {
                 _logger.LogWarning("Wallet missing for candidate {CandidateId}.", application.CandidateProfileId);
+                sla.MarkExpired();
                 continue;
             }
 
+            // Atomic state transition and refund
             application.Status = DropStatus.ExpiredRefunded;
+            application.FinalizedAtUtc = nowUtc;
             sla.MarkExpired();
-            walletPolicy.RefundCredit(wallet, WalletBucket.Bonus);
+            
+            // Refund to Bonus bucket as per spec
+            wallet.RefundCredit(WalletBucket.Bonus);
 
             db.DropLedgerEntries.Add(new DropLedgerEntry(
                 candidateProfileId: application.CandidateProfileId,
@@ -131,6 +141,8 @@ public sealed class SlaExpirationRefundWorker : BackgroundService
             _logger.LogInformation("Refunded expired SLA for Application {ApplicationId}.", application.Id);
         }
 
+        // Single SaveChanges for the batch, leveraging xmin concurrency tokens
         await db.SaveChangesAsync(ct);
     }
 }
+

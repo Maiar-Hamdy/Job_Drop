@@ -16,9 +16,10 @@ public sealed class StartingPointConfiguration : IEntityTypeConfiguration<Starti
         builder.Property(x => x.AnchorType).IsRequired().HasMaxLength(50);
         builder.Property(x => x.PrivacyZoneLabel).HasMaxLength(100);
 
-        builder.Property(x => x.Latitude).HasPrecision(9, 6).IsRequired();
-        builder.Property(x => x.Longitude).HasPrecision(9, 6).IsRequired();
-
         builder.HasIndex(x => x.CandidateProfileId);
     }
 }
+
+
+
+

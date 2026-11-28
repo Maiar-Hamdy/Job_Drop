@@ -179,6 +179,11 @@ if (builder.Environment.IsDevelopment())
     });
 }
 
+builder.Services.AddHostedService<JobDrop.Infrastructure.Workers.SlaExpirationRefundWorker>();
+builder.Services.AddHostedService<JobDrop.Infrastructure.BackgroundJobs.QueueDispatchWorker>();
+builder.Services.AddHostedService<JobDrop.Infrastructure.BackgroundJobs.OutboxNotificationWorker>();
+builder.Services.AddHostedService<JobDrop.Infrastructure.BackgroundJobs.OutboxNotificationWorker>();
+
 var app = builder.Build();
 
 // ============================================================================
@@ -217,3 +222,10 @@ app.MapHub<ConversationHub>("/hubs/conversations");
 app.MapHealthChecks("/health");
 
 app.Run();
+
+
+
+
+
+
+

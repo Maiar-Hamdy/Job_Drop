@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Domain.Entities.Candidates;
 using MediatR;
@@ -34,3 +34,8 @@ public sealed class CreateStartingPointHandler : IRequestHandler<CreateStartingP
         return startingPoint.Id;
     }
 }
+
+
+
+
+

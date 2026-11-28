@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Domain.Entities.Companies;
 using MediatR;
@@ -30,3 +30,8 @@ public sealed class CreateCompanyOfficeHandler : IRequestHandler<CreateCompanyOf
         return office.Id;
     }
 }
+
+
+
+
+

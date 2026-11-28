@@ -11,10 +11,11 @@ public sealed class JobDailyIntakeConfiguration : IEntityTypeConfiguration<JobDa
         builder.ToTable("JobDailyIntakes");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
-        builder.Property(x => x.RowVersion).IsRowVersion();
+        builder.Property(x => x.Version).IsRowVersion();
         builder.Ignore(x => x.Remaining);
         builder.Ignore(x => x.IsFull);
         builder.HasOne(x => x.Job).WithMany(j => j.DailyIntakes).HasForeignKey(x => x.JobId).OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(x => new { x.JobId, x.MarketDate }).IsUnique();
     }
 }
+

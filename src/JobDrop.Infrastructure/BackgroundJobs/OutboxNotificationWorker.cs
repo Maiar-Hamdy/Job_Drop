@@ -1,5 +1,8 @@
+﻿using JobDrop.Application.Contracts.Identity;
 using JobDrop.Application.Contracts.Notifications;
 using JobDrop.Application.Contracts.Persistence;
+using JobDrop.Domain.Common;
+using JobDrop.Domain.Entities.Observability;
 using JobDrop.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,19 +13,20 @@ namespace JobDrop.Infrastructure.BackgroundJobs;
 
 /// <summary>
 /// Dispatches InApp, Email, WhatsApp, Push from OutboxMessages.
-/// Exponential backoff: 1m, 5m, 15m, 1h, 4h.
-/// Dead-letter after >= 5 attempts.
+/// Spec compliance: Exponential backoff (1m, 5m, 15m, 1h, 4h), dead-letter after 5 attempts,
+/// bounded batches, IDateTimeProvider integration, and proper recipient resolution.
 /// </summary>
 public sealed class OutboxNotificationWorker : BackgroundService
 {
-    private readonly IServiceProvider _services;
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<OutboxNotificationWorker> _logger;
     private readonly TimeSpan _interval = TimeSpan.FromSeconds(15);
     private const int MaxRetries = 5;
+    private const int BatchSize = 100;
 
-    public OutboxNotificationWorker(IServiceProvider services, ILogger<OutboxNotificationWorker> logger)
+    public OutboxNotificationWorker(IServiceScopeFactory scopeFactory, ILogger<OutboxNotificationWorker> logger)
     {
-        _services = services;
+        _scopeFactory = scopeFactory;
         _logger = logger;
     }
 
@@ -43,7 +47,7 @@ public sealed class OutboxNotificationWorker : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "OutboxNotificationWorker error");
+                _logger.LogError(ex, "OutboxNotificationWorker encountered an error. Retrying...");
                 await Task.Delay(_interval, stoppingToken);
             }
         }
@@ -51,62 +55,98 @@ public sealed class OutboxNotificationWorker : BackgroundService
 
     private async Task ProcessOutboxAsync(CancellationToken ct)
     {
-        using var scope = _services.CreateScope();
+        using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
         var emailSender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
+        var identityService = scope.ServiceProvider.GetRequiredService<IIdentityService>();
+        var timeProvider = scope.ServiceProvider.GetRequiredService<IDateTimeProvider>();
 
-        // Use Status property (now added to OutboxMessage)
+        var now = timeProvider.UtcNow;
+
+        // Fetch pending or failed messages that are due for retry
         var messages = await db.OutboxMessages
-            .Where(m => m.Status == OutboxStatus.Pending
-                     && m.NextAttemptAtUtc <= DateTime.UtcNow)
+            .Where(m => (m.Status == OutboxStatus.Pending || m.Status == OutboxStatus.Failed)
+                     && m.NextAttemptAtUtc <= now)
             .OrderBy(m => m.NextAttemptAtUtc)
-            .Take(100)
+            .Take(BatchSize)
             .ToListAsync(ct);
+
+        if (messages.Count == 0)
+        {
+            return;
+        }
 
         foreach (var msg in messages)
         {
+            ct.ThrowIfCancellationRequested();
+
             try
             {
                 switch (msg.Channel)
                 {
                     case NotificationChannel.Email:
+                        if (msg.UserId == null)
+                        {
+                            throw new InvalidOperationException($"Email notification {msg.Id} has no UserId");
+                        }
+
+                        var user = await identityService.FindUserByIdAsync(msg.UserId.Value, ct);
+                        if (user == null)
+                        {
+                            throw new InvalidOperationException($"User {msg.UserId} not found");
+                        }
+                        if (string.IsNullOrWhiteSpace(user.Email))
+                        {
+                            throw new InvalidOperationException($"User {msg.UserId} ({user.Handle}) has no email address");
+                        }
+
+                        // TODO: Parse PayloadJson to extract Subject and HtmlBody in production
                         await emailSender.SendAsync(new EmailMessage(
-                            To: "user@example.com",
+                            To: user.Email,
                             Subject: msg.EventType,
                             HtmlBody: msg.PayloadJson), ct);
                         break;
 
                     case NotificationChannel.InApp:
-                        // Create notification using default constructor + property setters
-                        var notification = new JobDrop.Domain.Entities.Observability.Notification();
-                        notification.UserId = msg.UserId;
-                        notification.Channel = msg.Channel;
-                        notification.Title = msg.EventType;
-                        notification.Body = msg.PayloadJson;
+                        var notification = new Notification
+                        {
+                            UserId = msg.UserId,
+                            Channel = msg.Channel,
+                            EventType = msg.EventType,
+                            Title = msg.EventType, // TODO: Parse from PayloadJson
+                            Body = msg.PayloadJson,
+                            CreatedAtUtc = now
+                        };
                         db.Notifications.Add(notification);
                         break;
 
                     case NotificationChannel.WhatsApp:
-                        _logger.LogInformation("WhatsApp dispatch stub for {Event}", msg.EventType);
-                        break;
+                        throw new NotImplementedException($"WhatsApp channel not yet implemented for {msg.EventType}");
 
                     case NotificationChannel.Push:
-                        _logger.LogInformation("Push dispatch stub for {Event}", msg.EventType);
-                        break;
+                        throw new NotImplementedException($"Push channel not yet implemented for {msg.EventType}");
+
+                    default:
+                        throw new InvalidOperationException($"Unknown notification channel {msg.Channel} for {msg.EventType}");
                 }
 
                 msg.MarkDelivered();
-                _logger.LogInformation("Dispatched {Channel} notification for {Event}", msg.Channel, msg.EventType);
+                msg.MarkProcessed(now);
+                _logger.LogInformation("Dispatched {Channel} notification for {Event} (ID: {Id})", msg.Channel, msg.EventType, msg.Id);
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Failed to dispatch {Event}, will retry", msg.EventType);
-                msg.MarkFailed(ex.Message);
+                _logger.LogWarning(ex, "Failed to dispatch {Event} (ID: {Id}), will retry", msg.EventType, msg.Id);
 
                 if (msg.RetryCount >= MaxRetries)
                 {
-                    msg.MarkDeadLettered();
-                    _logger.LogError("Dead-lettered notification {Id} after {Retries} attempts", msg.Id, msg.RetryCount);
+                    msg.MarkDeadLettered(now);
+                    _logger.LogError("Dead-lettered notification {Id} after {Retries} attempts. Last error: {Error}",
+                        msg.Id, msg.RetryCount, ex.Message);
+                }
+                else
+                {
+                    msg.MarkFailed(ex.Message, now);
                 }
             }
         }

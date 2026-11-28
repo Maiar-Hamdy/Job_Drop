@@ -17,7 +17,8 @@ public sealed class ReverseDropConfiguration : IEntityTypeConfiguration<ReverseD
         builder.HasIndex(x => x.ExpiresAtUtc);
 
         // Optimistic Concurrency
-        builder.Property(x => x.RowVersion).IsRowVersion();
+        builder.Property(x => x.Version).IsRowVersion();
     }
 }
+
 

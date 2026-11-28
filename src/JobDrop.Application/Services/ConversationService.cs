@@ -1,4 +1,5 @@
-﻿using JobDrop.Application.Common;
+﻿using JobDrop.Domain.Common;
+using JobDrop.Application.Common;
 using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Domain.Entities.Messaging;
 using JobDrop.Domain.Enums;
@@ -98,6 +99,8 @@ public class ConversationService
         return conversation?.MessagingEnabled ?? false;
     }
 }
+
+
 
 
 

@@ -17,3 +17,9 @@ public sealed class CreateCompanyOfficeCommandValidator : AbstractValidator<Crea
         RuleFor(x => x.TransitAnchorText).MaximumLength(250).When(x => !string.IsNullOrEmpty(x.TransitAnchorText));
     }
 }
+
+
+
+
+
+

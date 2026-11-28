@@ -1,5 +1,7 @@
 ﻿using JobDrop.Domain.Common;
 
+using JobDrop.Domain.ValueObjects;
+
 namespace JobDrop.Domain.Entities.Candidates;
 
 public sealed class StartingPoint : BaseEntity
@@ -7,8 +9,8 @@ public sealed class StartingPoint : BaseEntity
     public Guid CandidateProfileId { get; private set; }
     public string Label { get; private set; } = string.Empty;
     public string AnchorType { get; private set; } = string.Empty;
-    public double Latitude { get; private set; }
-    public double Longitude { get; private set; }
+    public GeoPoint Location { get; private set; } = new GeoPoint(0, 0);
+    
     public string PrivacyZoneLabel { get; private set; } = string.Empty;
     public bool IsActiveOrigin { get; private set; }
 
@@ -30,10 +32,11 @@ public sealed class StartingPoint : BaseEntity
         if (longitude < -180 || longitude > 180) throw new ArgumentOutOfRangeException(nameof(longitude));
         if (latitude == 0.0 && longitude == 0.0) throw new ArgumentException("Coordinates cannot be (0,0).");
         
-        Latitude = latitude;
-        Longitude = longitude;
+        Location = new GeoPoint(latitude, longitude);
+        
     }
 
     public void Deactivate() => IsActiveOrigin = false;
     public void Activate() => IsActiveOrigin = true;
 }
+

@@ -27,7 +27,7 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<IApplicationDbContext, ApplicationDbContext>();
 
         // Register DateTime Provider
-        services.AddScoped<IDateTimeProvider, SystemDateTimeProvider>();
+        services.AddScoped<JobDrop.Domain.Common.IDateTimeProvider, JobDrop.Infrastructure.Common.SystemDateTimeProvider>();
 
         // ============================================================================
         // ASP.NET Core Identity — registers BOTH UserManager AND SignInManager
@@ -94,7 +94,15 @@ public static class InfrastructureServiceExtensions
         // Notifications
         // ============================================================================
         services.AddTransient<JobDrop.Application.Contracts.Notifications.IEmailSender, EmailSender>();
+        // §3.4: Blind screening services
+        services.AddTransient<JobDrop.Domain.Services.CandidateCodeGenerator>();
+        services.AddTransient<JobDrop.Domain.Services.BlindDossierProjector>();
 
         return services;
     }
 }
+
+
+
+
+

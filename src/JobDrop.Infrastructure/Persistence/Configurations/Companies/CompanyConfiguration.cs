@@ -18,7 +18,8 @@ public sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
         builder.Property(x => x.Website).HasMaxLength(500);
         builder.Property(x => x.Description).HasMaxLength(4000);
         builder.Property(x => x.Industry).HasMaxLength(150);
-        builder.Property(x => x.RowVersion).IsRowVersion();
+        builder.Property(x => x.Version).IsRowVersion();
         builder.HasIndex(x => x.VerificationLevel);
     }
 }
+

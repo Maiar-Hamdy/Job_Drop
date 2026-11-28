@@ -3,7 +3,7 @@ using JobDrop.Domain.Common;
 
 namespace JobDrop.Domain.Entities.Drops;
 
-public sealed class DropWalletBalance : BaseEntity
+public sealed class DropWalletBalance : ConcurrentAuditableEntity
 {
     public Guid CandidateProfileId { get; private set; }
     public int DailyRemaining { get; private set; }
@@ -55,8 +55,6 @@ public sealed class DropWalletBalance : BaseEntity
         else if (bucket == WalletBucket.Bonus) BonusBalance++;
         else if (bucket == WalletBucket.Special) SpecialBalance++;
     }
-    public uint Version { get; private set; }
-
     public void ResetDaily(DateTime nowUtc)
     {
         DailyRemaining = DailyLimit;
@@ -97,16 +95,17 @@ public sealed class DropWalletBalance : BaseEntity
         int dailyLimit = 5,
         int dailyRemaining = 5,
         int bonusBalance = 0,
-        int specialBalance = 0,
-        byte[]? rowVersion = null)
+        int specialBalance = 0)
     {
         var wallet = new DropWalletBalance(candidateProfileId, dailyLimit);
         wallet.DailyRemaining = dailyRemaining;
         wallet.BonusBalance = bonusBalance;
         wallet.SpecialBalance = specialBalance;
-        if (rowVersion != null) wallet.RowVersion = rowVersion;
         return wallet;
     }
 }
+
+
+
 
 

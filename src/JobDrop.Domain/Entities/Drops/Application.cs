@@ -23,7 +23,7 @@ public sealed class Application : ConcurrentAuditableEntity
     public Companies.Company? Company { get; set; }
     public Candidates.CandidateProfile? CandidateProfile { get; set; }
     public ApplicationSnapshot? Snapshot { get; set; }
-    public Sla.ApplicationSla? Sla { get; set; }
+    public ApplicationSla? Sla { get; set; }
     public ICollection<ApplicationEvent> Events { get; set; } = new List<ApplicationEvent>();
 
     public void Cancel(string reason)
@@ -103,4 +103,5 @@ public sealed class Application : ConcurrentAuditableEntity
     public DateTimeOffset? ReviewedAtUtc { get; set; }
     public Guid? ReviewedByUserId { get; set; }
 }
+
 

@@ -1,4 +1,5 @@
 ﻿using JobDrop.Domain.Entities.Candidates;
+using JobDrop.Domain.Services;
 
 namespace JobDrop.Application.Features.Candidates.Projections;
 
@@ -16,16 +17,26 @@ public sealed record EducationDto(string Degree, string Institution);
 
 public static class CandidateProfileBlindExtensions
 {
-    public static BlindScreeningDossierDto ToBlindDossier(this CandidateProfile profile)
+    /// <summary>
+    /// Projects a candidate profile into a blind dossier.
+    /// BE-03: Uses stable #JD-XXXX format, never exposes real names.
+    /// </summary>
+    public static BlindScreeningDossierDto ToBlindDossier(
+        this CandidateProfile profile,
+        Guid companyId,
+        CandidateCodeGenerator codeGenerator,
+        string blindSalt)
     {
+        var anonymizedId = codeGenerator.GenerateCode(profile.Id, companyId, blindSalt);
+
         return new BlindScreeningDossierDto(
             CandidateProfileId: profile.Id,
-            AnonymizedId: $"Candidate-{profile.Id.ToString().Substring(0, 4).ToUpper()}",
+            AnonymizedId: anonymizedId,
             Summary: profile.Summary,
-            Skills: new List<string>(),
-            Languages: new List<string>(),
-            WorkExperiences: new List<WorkExperienceDto>(),
-            Educations: new List<EducationDto>()
+            Skills: new List<string>(), // TODO: Map from profile.Skills when available
+            Languages: new List<string>(), // TODO: Map from profile.Languages when available
+            WorkExperiences: new List<WorkExperienceDto>(), // TODO: Map from profile.WorkExperiences
+            Educations: new List<EducationDto>() // TODO: Map from profile.Educations
         );
     }
 }

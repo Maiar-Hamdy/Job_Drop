@@ -1,5 +1,7 @@
 ﻿using JobDrop.Domain.Common;
 
+using JobDrop.Domain.ValueObjects;
+
 namespace JobDrop.Domain.Entities.Companies;
 
 public sealed class CompanyOffice : BaseEntity
@@ -8,8 +10,8 @@ public sealed class CompanyOffice : BaseEntity
     public Guid? OperatingAreaId { get; private set; }
     public string Nickname { get; private set; } = string.Empty;
     public string OfficeType { get; private set; } = string.Empty;
-    public double Latitude { get; private set; }
-    public double Longitude { get; private set; }
+    public GeoPoint Location { get; private set; } = new GeoPoint(0, 0);
+    
     public int GeofenceRadiusMeters { get; private set; } = 500;
     public string? TransitAnchorText { get; private set; }
     public int VerificationLevel { get; private set; } = 0;
@@ -31,9 +33,10 @@ public sealed class CompanyOffice : BaseEntity
     {
         if (latitude < -90 || latitude > 90) throw new ArgumentOutOfRangeException(nameof(latitude));
         if (longitude < -180 || longitude > 180) throw new ArgumentOutOfRangeException(nameof(longitude));
-        Latitude = latitude;
-        Longitude = longitude;
+        Location = new GeoPoint(latitude, longitude);
+        
         LocationVersion++;
         VerificationLevel = 0;
     }
 }
+

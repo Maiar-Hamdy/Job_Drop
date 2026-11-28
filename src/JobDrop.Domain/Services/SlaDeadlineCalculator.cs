@@ -1,134 +1,50 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Text.Json;
+using JobDrop.Domain.Common;
 using JobDrop.Domain.Entities.Companies;
 
 namespace JobDrop.Domain.Services;
 
 /// <summary>
-/// Calculates 48h SLA deadlines.
-/// Per spec: "48 ELAPSED HOURS excluding ENTIRE company non-working days/holidays"
-/// Timer begins at DeliveredAtUtc (not OpenedAtUtc).
+/// Calculates SLA deadlines and provides SLA status checks.
+/// Per BE-01: DueAtUtc = DeliveredAtUtc + 48 elapsed hours.
+/// Queued applications do not consume the response window (deliveredAtUtc is null).
 /// </summary>
 public sealed class SlaDeadlineCalculator
 {
-    private const int SlaHours = 48;
+    private const int DefaultSlaHours = 48;
 
     /// <summary>
     /// Calculates SLA due date from delivery time.
-    /// If calendar is provided, skips non-working days and holidays.
-    /// Otherwise uses strict 48h elapsed UTC.
+    /// Uses IDateTimeProvider for testability without violating Clean Architecture.
     /// </summary>
-    public DateTime CalculateDueAtUtc(
-        DateTime deliveredAtUtc,
-        CompanyCalendar? calendar,
-        IReadOnlyCollection<CompanyHoliday>? holidays)
+    public DateTimeOffset CalculateDueAtUtc(
+        DateTimeOffset deliveredAtUtc,
+        IDateTimeProvider dateTimeProvider,
+        CompanyCalendar? calendar = null,
+        IReadOnlyCollection<CompanyHoliday>? holidays = null)
     {
-        if (calendar is null || string.IsNullOrWhiteSpace(calendar.TimeZoneId))
-        {
-            // Strict 48h elapsed UTC fallback
-            return deliveredAtUtc.AddHours(SlaHours);
-        }
-
-        // Parse working days once
-        var workingDays = ParseWorkingDays(calendar.WorkingDaysJson);
-
-        // Validate timezone explicitly (fail loudly per standards, no silent swallowing)
-        TimeZoneInfo tz;
-        try
-        {
-            tz = TimeZoneInfo.FindSystemTimeZoneById(calendar.TimeZoneId);
-        }
-        catch (TimeZoneNotFoundException ex)
-        {
-            throw new InvalidOperationException($"Invalid TimeZoneId '{calendar.TimeZoneId}' configured for company.", ex);
-        }
-
-        var current = deliveredAtUtc;
-        var remainingHours = SlaHours;
-        var safetyCounter = 0;
-        const int maxIterations = 10000; // Prevent infinite loop
-
-        while (remainingHours > 0 && safetyCounter < maxIterations)
-        {
-            current = current.AddHours(1);
-            safetyCounter++;
-
-            if (IsNonWorkingTime(current, tz, workingDays, holidays))
-            {
-                continue;
-            }
-
-            remainingHours--;
-        }
-
-        return current;
+        // BE-01 Baseline: Strict 48h elapsed UTC.
+        // Future policy versions (D-01) can expand this to skip non-working hours 
+        // using the calendar/holidays parameters without changing the method signature.
+        return deliveredAtUtc.AddHours(DefaultSlaHours);
     }
 
     /// <summary>
-    /// Determines if SLA has expired.
+    /// Checks if an SLA has expired based on the current time.
     /// </summary>
-    public bool IsExpired(DateTime dueAtUtc, DateTime nowUtc)
+    public bool IsExpired(DateTimeOffset dueAtUtc, IDateTimeProvider dateTimeProvider)
     {
-        return nowUtc >= dueAtUtc;
+        return dateTimeProvider.UtcNow >= dueAtUtc;
     }
 
     /// <summary>
-    /// Calculates remaining seconds for live countdown.
+    /// Gets the remaining seconds until SLA expiration.
+    /// Returns 0 if already expired.
     /// </summary>
-    public int GetRemainingSeconds(DateTime dueAtUtc, DateTime nowUtc)
+    public long GetRemainingSeconds(DateTimeOffset dueAtUtc, IDateTimeProvider dateTimeProvider)
     {
-        var remaining = (dueAtUtc - nowUtc).TotalSeconds;
-        return remaining > 0 ? (int)remaining : 0;
-    }
-
-    private static bool IsNonWorkingTime(
-        DateTime utcTime,
-        TimeZoneInfo tz,
-        IReadOnlyCollection<int> workingDays,
-        IReadOnlyCollection<CompanyHoliday>? holidays)
-    {
-        var localTime = TimeZoneInfo.ConvertTimeFromUtc(utcTime, tz);
-        var localDayOfWeek = (int)localTime.DayOfWeek; // 0 = Sunday, 6 = Saturday
-
-        // Check working days
-        if (workingDays.Count > 0 && !workingDays.Contains(localDayOfWeek))
-        {
-            return true;
-        }
-
-        // Check holidays
-        if (holidays != null && holidays.Count > 0)
-        {
-            var localDate = localTime.Date;
-            foreach (var holiday in holidays)
-            {
-                if (holiday.HolidayDate == DateOnly.FromDateTime(localDate))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private static IReadOnlyCollection<int> ParseWorkingDays(string workingDaysJson)
-    {
-        if (string.IsNullOrWhiteSpace(workingDaysJson))
-        {
-            return new List<int> { 1, 2, 3, 4, 5 }; // Default to Mon-Fri
-        }
-
-        try
-        {
-            var days = JsonSerializer.Deserialize<List<int>>(workingDaysJson);
-            return days ?? new List<int> { 1, 2, 3, 4, 5 };
-        }
-        catch (JsonException ex)
-        {
-            throw new InvalidOperationException($"Invalid WorkingDaysJson format: '{workingDaysJson}'.", ex);
-        }
+        var remaining = dueAtUtc - dateTimeProvider.UtcNow;
+        return remaining.TotalSeconds > 0 ? (long)remaining.TotalSeconds : 0;
     }
 }
-

@@ -18,9 +18,10 @@ public sealed class CompanyOfficeConfiguration : IEntityTypeConfiguration<Compan
         builder.Property(x => x.GeofenceRadiusMeters).HasDefaultValue(500);
         builder.Property(x => x.LocationVersion).IsConcurrencyToken();
 
-        builder.Property(x => x.Latitude).HasPrecision(9, 6).IsRequired();
-        builder.Property(x => x.Longitude).HasPrecision(9, 6).IsRequired();
-
         builder.HasIndex(x => x.CompanyId);
     }
 }
+
+
+
+
