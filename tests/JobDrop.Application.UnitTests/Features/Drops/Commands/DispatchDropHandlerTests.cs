@@ -1,4 +1,5 @@
-﻿using JobDrop.Application.Common;
+﻿using JobDrop.Application.Features.Billing.Services;
+using JobDrop.Application.Common;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,9 +19,11 @@ namespace JobDrop.Application.UnitTests.Features.Drops.Commands;
 public sealed class DispatchDropHandlerTests
 {
     private readonly DbContextOptions<ApplicationDbContext> _options;
+    private readonly RefundSafetyService _refundSafetyService;
 
     public DispatchDropHandlerTests()
     {
+        _refundSafetyService = new RefundSafetyService();
         _options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .Options;
@@ -60,7 +63,7 @@ public sealed class DispatchDropHandlerTests
         // Use job.Id for the command, NOT a random Guid!
         var command = new DispatchDropCommand(job.Id, candidateId, "test-idempotency-key");
         var walletPolicy = new DropWalletPolicy();
-        var handler = new DispatchDropCommandHandler(context, walletPolicy, new SystemDateTimeProvider());
+        var handler = new DispatchDropCommandHandler(context, walletPolicy, new SystemDateTimeProvider(), _refundSafetyService);
 
         // Act
         var result = await handler.Handle(command, CancellationToken.None);
@@ -109,7 +112,7 @@ public sealed class DispatchDropHandlerTests
 
         var command = new DispatchDropCommand(job.Id, candidateId, "test-idempotency-key-2");
         var walletPolicy = new DropWalletPolicy();
-        var handler = new DispatchDropCommandHandler(context, walletPolicy, new SystemDateTimeProvider());
+        var handler = new DispatchDropCommandHandler(context, walletPolicy, new SystemDateTimeProvider(), _refundSafetyService);
 
         // Act & Assert
         await Assert.ThrowsAsync<InvalidOperationException>(() => 
@@ -148,7 +151,7 @@ public sealed class DispatchDropHandlerTests
 
         var command = new DispatchDropCommand(job.Id, candidateId, "test-idempotency-key-3");
         var walletPolicy = new DropWalletPolicy();
-        var handler = new DispatchDropCommandHandler(context, walletPolicy, new SystemDateTimeProvider());
+        var handler = new DispatchDropCommandHandler(context, walletPolicy, new SystemDateTimeProvider(), _refundSafetyService);
 
         // Act
         var result = await handler.Handle(command, CancellationToken.None);
@@ -162,3 +165,5 @@ public sealed class DispatchDropHandlerTests
         Assert.Equal(2, updatedWallet.BonusBalance);
     }
 }
+
+

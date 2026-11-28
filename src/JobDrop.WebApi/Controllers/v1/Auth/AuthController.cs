@@ -17,7 +17,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("register/candidate")]
-    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(RegistrationResponse), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> RegisterCandidate([FromBody] RegisterCandidateRequest request, CancellationToken cancellationToken)
     {
@@ -29,7 +29,7 @@ public sealed class AuthController : ControllerBase
             Headline: request.Headline);
 
         var result = await _sender.Send(command, cancellationToken);
-        return CreatedAtAction(nameof(RegisterCandidate), new { handle = result.Handle }, result);
+        return Accepted(result); // S-05: 202 Accepted, no tokens issued until email verified
     }
 
     [HttpPost("login")]
@@ -80,3 +80,7 @@ public sealed record RefreshTokenRequest(
 
 public sealed record LogoutRequest(
     string RefreshToken);
+
+public sealed record VerifyEmailRequest(string Email, string Token);
+public sealed record ForgotPasswordRequest(string Email);
+public sealed record ResetPasswordRequest(string Email, string Token, string NewPassword);

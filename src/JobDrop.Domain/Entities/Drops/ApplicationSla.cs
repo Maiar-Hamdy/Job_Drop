@@ -34,7 +34,7 @@ public sealed class ApplicationSla : BaseEntity
     {
         Status = SlaStatus.ExpiredRefunded;
     }
-    public byte[] RowVersion { get; private set; } = null!;
+    public uint Version { get; private set; }
 
     /// <summary>
     /// Marks this SLA as expired and triggers refund workflow.

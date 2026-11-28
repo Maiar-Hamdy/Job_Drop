@@ -21,17 +21,29 @@ public sealed class BillingController : ControllerBase
         return Ok(result);
     }
 
-    [AllowAnonymous]
+        [AllowAnonymous]
     [HttpPost("webhooks/paymob")]
     [RequestSizeLimit(65536)]
-    
-    public async Task<IActionResult> PaymobWebhook(CancellationToken ct)
+    public async Task<IActionResult> PaymobWebhook([FromQuery] string hmac, CancellationToken ct)
     {
+        if (string.IsNullOrEmpty(hmac))
+        {
+            return Unauthorized(new { error = "Missing HMAC signature" });
+        }
+
         using var reader = new StreamReader(Request.Body);
         var body = await reader.ReadToEndAsync();
-        var signature = Request.Headers["X-HMAC-SHA512"].FirstOrDefault() ?? "";
-        await _sender.Send(new HandlePaymobWebhookCommand(body, signature), ct);
-        return Ok();
+        
+        // Handler returns HTTP status code (200, 401, 404) based on validation
+        var statusCode = await _sender.Send(new HandlePaymobWebhookCommand(body, hmac), ct);
+
+        return statusCode switch
+        {
+            200 => Ok(new { status = "processed" }),
+            401 => Unauthorized(new { error = "Invalid HMAC signature or payload mismatch" }),
+            404 => NotFound(new { error = "Order not found" }),
+            _ => StatusCode(500, new { error = "Internal server error" })
+        };
     }
 }
 

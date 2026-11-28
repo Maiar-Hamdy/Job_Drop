@@ -7,7 +7,6 @@ using JobDrop.Application.Contracts.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-// Alias to resolve ambiguity between Microsoft.AspNetCore.Identity.SignInResult and our custom one
 using AppSignInResult = JobDrop.Application.Contracts.Identity.SignInResult;
 
 namespace JobDrop.Infrastructure.Persistence.Identity;
@@ -71,7 +70,6 @@ public sealed class IdentityService : IIdentityService
         }
     }
 
-    // FIXED: Explicitly use AppSignInResult alias to avoid collision with Microsoft.AspNetCore.Identity.SignInResult
     public async Task<AppSignInResult> CheckPasswordSignInAsync(string email, string password, bool lockoutOnFailure, CancellationToken ct = default)
     {
         var user = await _userManager.FindByEmailAsync(email);
@@ -81,12 +79,43 @@ public sealed class IdentityService : IIdentityService
         return new AppSignInResult(result.Succeeded, result.IsLockedOut);
     }
 
+    // S-05: Token generation and confirmation
+    public async Task<string> GenerateEmailConfirmationTokenAsync(Guid userId, CancellationToken ct = default)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user == null) throw new InvalidOperationException("User not found");
+        return await _userManager.GenerateEmailConfirmationTokenAsync(user);
+    }
+
+    public async Task<string> GeneratePasswordResetTokenAsync(Guid userId, CancellationToken ct = default)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user == null) throw new InvalidOperationException("User not found");
+        return await _userManager.GeneratePasswordResetTokenAsync(user);
+    }
+
+    public async Task<bool> ConfirmEmailAsync(Guid userId, string token, CancellationToken ct = default)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user == null) return false;
+        var result = await _userManager.ConfirmEmailAsync(user, token);
+        return result.Succeeded;
+    }
+
+    public async Task<bool> ResetPasswordAsync(Guid userId, string token, string newPassword, CancellationToken ct = default)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user == null) return false;
+        var result = await _userManager.ResetPasswordAsync(user, token, newPassword);
+        return result.Succeeded;
+    }
+
     private static UserDto MapToDto(AppUser user) => new(
-        user.Id, 
-        user.Email, 
-        user.Handle, 
-        user.IsActive, 
-        user.EmailConfirmed, 
+        user.Id,
+        user.Email,
+        user.Handle,
+        user.IsActive,
+        user.EmailConfirmed,
         user.TokenVersion
     );
 }

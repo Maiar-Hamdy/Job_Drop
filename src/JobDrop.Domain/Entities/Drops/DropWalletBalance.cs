@@ -55,7 +55,7 @@ public sealed class DropWalletBalance : BaseEntity
         else if (bucket == WalletBucket.Bonus) BonusBalance++;
         else if (bucket == WalletBucket.Special) SpecialBalance++;
     }
-    public byte[] RowVersion { get; private set; } = null!;
+    public uint Version { get; private set; }
 
     public void ResetDaily(DateTime nowUtc)
     {

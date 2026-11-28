@@ -1,4 +1,7 @@
-﻿using JobDrop.Application.Common;
+﻿using JobDrop.Infrastructure.Persistence.Configurations;
+using NetTopologySuite;
+using NetTopologySuite.Geometries;
+using JobDrop.Application.Common;
 using JobDrop.Application.Contracts.Persistence;
 using JobDrop.Domain.Entities.Billing;
 using JobDrop.Domain.Entities.Candidates;
@@ -132,6 +135,22 @@ public sealed class ApplicationDbContext : IdentityDbContext<AppUser, AppRole, G
     {
         base.OnModelCreating(builder);
         builder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
+
+        // §4.1: Enable PostGIS extension
+        builder.HasPostgresExtension("postgis");
+
+        // §4.2: Configure PostgreSQL xmin concurrency token for all ConcurrentAuditableEntity types
+        foreach (var entityType in builder.Model.GetEntityTypes())
+        {
+            if (typeof(ConcurrentAuditableEntity).IsAssignableFrom(entityType.ClrType))
+            {
+                entityType.FindProperty("Version")?.SetIsRowVersion(true);
+            }
+        }
+
+        // §4.1 + §4.4: Apply spatial and constraint configurations
+        SpatialConfiguration.ApplyAll(builder);
+        ConstraintsConfiguration.ApplyAll(builder);
 
         // Explicitly ignore DomainEvent to prevent EF Core from trying to map it as an entity
         builder.Ignore<JobDrop.Domain.Common.DomainEvent>();

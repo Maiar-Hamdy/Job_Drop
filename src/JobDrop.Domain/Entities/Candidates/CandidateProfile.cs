@@ -47,7 +47,7 @@ public sealed class CandidateProfile : BaseEntity
     {
         DropThemeCode = dropThemeCode;
     }
-    public byte[] RowVersion { get; private set; } = null!;
+    public uint Version { get; private set; }
 
     public bool IsActive { get; private set; } = true;
 

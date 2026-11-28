@@ -81,6 +81,10 @@ public class LoginCommandHandlerTests
         public Task<IReadOnlyList<string>> GetUserRolesAsync(Guid userId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
         public Task UpdateLastLoginAsync(Guid userId, CancellationToken ct = default) => Task.CompletedTask;
         public Task<AppSignInResult> CheckPasswordSignInAsync(string email, string password, bool lockoutOnFailure, CancellationToken ct = default) => Task.FromResult(new AppSignInResult(true, false));
+                public Task<string> GenerateEmailConfirmationTokenAsync(Guid userId, CancellationToken ct = default) => Task.FromResult("mock-token");
+        public Task<string> GeneratePasswordResetTokenAsync(Guid userId, CancellationToken ct = default) => Task.FromResult("mock-token");
+        public Task<bool> ConfirmEmailAsync(Guid userId, string token, CancellationToken ct = default) => Task.FromResult(true);
+        public Task<bool> ResetPasswordAsync(Guid userId, string token, string newPassword, CancellationToken ct = default) => Task.FromResult(true);
     }
 
     private class MockDateTimeProvider : IDateTimeProvider
